@@ -75,11 +75,11 @@ function oldInstallers() {
 function junkGroups() {
   const ex = a => a.filter(p => p && fs.existsSync(p));
   return [
-    { id: 'temp', name: 'Arquivos temporários', desc: 'Sobras de instalações e programas na sua pasta Temp.', paths: ex([os.tmpdir()]) },
+    { id: 'temp', name: 'Arquivos temporários', desc: 'Sobras de instalações e programas na sua pasta Temp (só o que está parado há mais de 1 dia).', paths: ex([os.tmpdir()]), minAge: 86400000 },
     { id: 'browser', name: 'Cache dos navegadores', desc: 'Imagens e scripts guardados; os sites só carregam um pouco mais devagar na 1ª vez.', paths: ex(browserCaches()) },
     { id: 'crash', name: 'Relatórios de erro', desc: 'Dumps de travamento e relatórios antigos do Windows.', paths: ex([path.join(L, 'CrashDumps'), path.join(L, 'Microsoft', 'Windows', 'WER', 'ReportArchive'), path.join(L, 'Microsoft', 'Windows', 'WER', 'ReportQueue')]) },
     { id: 'dev', name: 'Caches de programação', desc: 'npm, pip, yarn e afins: baixam de novo quando precisar.', paths: ex([path.join(L, 'npm-cache'), path.join(R, 'npm-cache'), path.join(L, 'pip', 'Cache'), path.join(L, 'Yarn', 'Cache'), path.join(L, 'pnpm-cache')]) },
-    { id: 'wintemp', name: 'Temporários do Windows', desc: 'C:\\Windows\\Temp (parte pode exigir administrador).', paths: ex([path.join(W, 'Temp')]) },
+    { id: 'wintemp', name: 'Temporários do Windows', desc: 'C:\\Windows\\Temp (parte pode exigir administrador).', paths: ex([path.join(W, 'Temp')]), minAge: 86400000 },
     { id: 'installers', name: 'Instaladores velhos em Downloads', desc: '.exe/.msi com mais de 30 dias. Vão para a Lixeira (dá para recuperar).', paths: [], files: oldInstallers(), trash: true },
     { id: 'recycle', name: 'Lixeira', desc: 'Esvaziar apaga de vez o que está lá.', paths: ex(recycleDirs()) },
   ];

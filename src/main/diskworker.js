@@ -60,18 +60,39 @@ function dirBytes(p) {
   return n;
 }
 
+// pastas Temp: só contam/limpam arquivos parados há um tempo (os recentes quase sempre estão em uso por um programa aberto;
+// a Limpeza de Disco do Windows faz igual). Assim o tamanho prometido é o que dá para apagar de verdade.
+const isOld = (st, g) => !g.minAge || Date.now() - Math.max(st.mtimeMs, st.birthtimeMs) > g.minAge; // criação também conta: um instalador que acabou de extrair arquivos com datas antigas não perde nada
+function oldBytes(p, g) { let n = 0; for (const f of walk(p)) { try { const st = fs.lstatSync(f); if (isOld(st, g)) n += st.size; } catch {} } return n; }
 function sizes(groups) {
   return groups.map(g => {
     let b = 0, n = 0;
-    for (const p of g.paths) { b += dirBytes(p); tick({ at: p }); }
+    for (const p of g.paths) { b += g.minAge ? oldBytes(p, g) : dirBytes(p); tick({ at: p }); }
     for (const f of g.files || []) { b += sizeOf(f); n++; }
     return { id: g.id, bytes: b, count: n };
   });
 }
 
 // apaga o CONTEÚDO das pastas (nunca a pasta em si); arquivos em uso ficam e são pulados
+// limpeza por idade: apaga arquivo por arquivo (só os antigos) e depois as pastas que ficaram vazias
+function cleanOld(g) {
+  let freed = 0, failed = 0;
+  for (const dir of g.paths) {
+    for (const f of walk(dir)) {
+      let st; try { st = fs.lstatSync(f); } catch { continue; }
+      if (!isOld(st, g)) continue;
+      try { fs.unlinkSync(f); freed += st.size; } catch { failed++; }
+      tick({ at: f, freed });
+    }
+    const dirs = []; const stack = [dir];
+    while (stack.length) { const d = stack.pop(); let ents; try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { continue; } for (const e of ents) if (e.isDirectory() && !e.isSymbolicLink()) { const p = path.join(d, e.name); dirs.push(p); stack.push(p); } }
+    for (const d of dirs.reverse()) { try { fs.rmdirSync(d); } catch {} } // só sai se estiver vazia
+  }
+  return { id: g.id, freed, failed };
+}
 function clean(groups) {
   return groups.map(g => {
+    if (g.minAge) return cleanOld(g);
     let freed = 0, failed = 0;
     for (const dir of g.paths) {
       let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }

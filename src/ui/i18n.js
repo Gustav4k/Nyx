@@ -718,6 +718,7 @@ const T = {
 "{} liberados. Ficaram arquivos em uso: {}.": ["{} freed. Some files were in use: {}.", "{} liberados. Quedaron archivos en uso: {}.", "{} libérés. Des fichiers étaient en cours d'utilisation : {}.", "{} freigegeben. Einige Dateien waren in Gebrauch: {}.", "{} liberati. Alcuni file erano in uso: {}."],
 "{} liberados": ["{} freed", "{} liberados", "{} libérés", "{} freigegeben", "{} liberati"],
 "{} (feche o navegador)": ["{} (close the browser)", "{} (cierra el navegador)", "{} (fermez le navigateur)", "{} (schließe den Browser)", "{} (chiudi il browser)"],
+"Sobras de instalações e programas na sua pasta Temp (só o que está parado há mais de 1 dia).": ["Leftovers from installs and programs in your Temp folder (only what hasn't been touched for over a day).", "Restos de instalaciones y programas en tu carpeta Temp (solo lo que lleva más de 1 día sin usarse).", "Restes d'installations et de programmes dans votre dossier Temp (seulement ce qui n'a pas bougé depuis plus d'un jour).", "Reste von Installationen und Programmen in deinem Temp-Ordner (nur was seit über einem Tag unverändert ist).", "Avanzi di installazioni e programmi nella tua cartella Temp (solo ciò che è fermo da più di 1 giorno)."],
 };
 const DICT = {}; LANGS.forEach((l, i) => { DICT[l] = {}; for (const k in T) DICT[l][k] = T[k][i]; });
 // começos de frase ("Chave de API de " + nome): só chaves que terminam em espaço ou dois-pontos
