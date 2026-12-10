@@ -33,8 +33,8 @@ const LOC = () => ({ en: 'en-US', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it
 function applyTheme(s) {
   // idioma: liga a tradução na 1ª vez; se mudar depois, recarrega a tela (os textos originais são em português)
   if (!SET) { if (s.lang && s.lang !== 'pt') window.NyxI18n?.live(s.lang); }
-  else if (SET.lang !== s.lang || SET.mascot?.kind !== s.mascot?.kind) { // idioma ou mascote novo: recarrega a tela no mesmo lugar
-    if (typeof ST !== 'undefined' && ST.route) sessionStorage.setItem('nyxRoute', ST.route);
+  else if (SET.lang !== s.lang || ['kind', 'face', 'eyes', 'hat', 'blush'].some(k => SET.mascot?.[k] !== s.mascot?.[k])) { // idioma ou mascote novo: recarrega a tela no mesmo lugar
+    if (typeof ST !== 'undefined' && ST.route) sessionStorage.setItem('nyxRoute', ST.route + (ST.sub ? ':' + ST.sub : '')); // volta à mesma seção (ex.: Ajustes → Mascote)
     window.nyx.call('reload').catch(() => location.reload()); return; // o principal recarrega (a janela do mascote, aberta pela ilha, ficava em branco com location.reload)
   }
   SET = s;

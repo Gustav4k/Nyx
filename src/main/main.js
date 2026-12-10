@@ -588,6 +588,12 @@ const API = {
   boot: () => ({ settings: publicSettings(), live, chats: store.get().chats, connectors: store.get().connectors, skills: store.get().skills, history: store.get().history, platform: process.platform, user: os.userInfo().username, home: os.homedir() }),
   'island:off': () => { store.setSetting('island.enabled', false); afterSetting('island.enabled'); notify('Ilha desligada', 'Para ligar de novo: Ajustes → Ilha dinâmica, ou o ícone do Nyx perto do relógio.'); },
   'settings:set': (e, key, value) => { const v = store.setSetting(key, value); afterSetting(key); return v; },
+  // vários de uma vez (ex.: "Surpreenda-me" do mascote): as telas recebem um aviso só, com tudo já trocado
+  'settings:many': (e, pairs) => {
+    if (!Array.isArray(pairs) || !pairs.length || pairs.length > 20) throw new Error('ajustes inválidos');
+    const tops = new Map(); for (const [k, v] of pairs) { store.setSetting(String(k), v); tops.set(String(k).split('.')[0], String(k)); }
+    for (const k of tops.values()) afterSetting(k); return true;
+  },
   'secret:set': (e, name, value) => { store.setSecret(name, value); send('settings', publicSettings()); return true; },
   'ai:models': (e, provider) => ai.listModels(provider),
   'weather:search': (e, q) => weather.searchCity(q),

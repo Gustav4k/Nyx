@@ -129,7 +129,7 @@ VIEWS.home = v => {
   const music = h('div', { class: 'card s4 tilt', id: 'hmusic' });
   g.append(hero, score, live, disks, wx, ideas, music);
   v.append(g);
-  const n3 = Nyx3D.create($('#hero3d'), { extras: true, accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind });
+  const n3 = Nyx3D.create($('#hero3d'), { extras: true, accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
   ST.view3d.push(n3); ST.hero = n3;
   hero.addEventListener('mousemove', e => { const r = hero.getBoundingClientRect(); n3.look((e.clientX - r.right + 150) / 300, -(e.clientY - r.top - r.height / 2) / 200); });
   hero.addEventListener('mouseleave', () => n3.look(0, 0));
@@ -296,7 +296,7 @@ function renderMsgs() {
       h('h2', {}, tab === 'claude' ? 'Mande uma tarefa para o Claude Code' : tab === 'cowork' ? 'Mande uma tarefa para o Claude Cowork' : 'Oi! Eu sou o Nyx.'),
       h('p', { class: 'muted', style: { margin: 0, maxWidth: '560px' } }, tab === 'claude' ? 'Ele trabalha na pasta escolhida acima, com as permissões que você definiu, e usa os conectores do seu Claude Code.' : tab === 'cowork' ? 'O Nyx abre o Cowork no app Claude com o seu pedido já escrito; você confere e envia por lá. Anexe arquivos para o Cowork receber as pastas deles.' : 'Pergunte o que quiser: sobre o seu PC, dúvidas do dia a dia, ideias… Eu também consigo agir no PC (sempre perguntando antes).'),
       h('div', { class: 'sugs' }, ...SUGS[tab].map(s => h('button', { class: 'sug' }, s)))));
-    const n3 = Nyx3D.create(stage.firstChild, { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind });
+    const n3 = Nyx3D.create(stage.firstChild, { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
     ST.view3d.push(n3);
     el.addEventListener('mousemove', e => { const r = stage.getBoundingClientRect(); n3.look((e.clientX - r.left - r.width / 2) / 400, -(e.clientY - r.top - r.height / 2) / 300); });
     return;
@@ -795,6 +795,35 @@ function voiceWarn() {
   NyxVoice.supports(S.lang, S.voice.ttsEngine).then(ok => { el.style.display = ok ? 'none' : ''; });
   return el;
 }
+const MASCOT_OPTS = {
+  kind: [['ghost', 'Fantasma'], ['robot', 'Robô'], ['cat', 'Gato'], ['blob', 'Gotinha'], ['bunny', 'Coelho'], ['bear', 'Urso'], ['alien', 'Alienígena'], ['jelly', 'Água-viva']],
+  face: [['smile', 'Sorriso'], ['grin', 'Sorrisão'], ['cat', 'Gatinho ω'], ['calm', 'Tranquilo'], ['tongue', 'Língua de fora'], ['kawaii', 'Fofo'], ['wow', 'Surpreso']],
+  eyes: [['round', 'Redondos'], ['happy', 'Felizes ^ ^'], ['big', 'Grandes e brilhantes'], ['sleepy', 'Sonolentos'], ['star', 'Estrelinhas']],
+  hat: [['none', 'Nenhum'], ['crown', 'Coroa'], ['tophat', 'Cartola'], ['halo', 'Auréola'], ['headphones', 'Fones'], ['bow', 'Laço'], ['party', 'Chapéu de festa'], ['glasses', 'Óculos'], ['flower', 'Flor']],
+};
+const wrapSeg = (key, options) => { const el = seg(key, options); el.style.flexWrap = 'wrap'; el.style.height = 'auto'; return el; };
+// prévia ao vivo: o mascote como está agora, passando pelas reações (ao mudar algo, a tela recarrega e a prévia acompanha)
+function mascotPreview() {
+  // quadro quadrado e centralizado: numa tela larga e baixa a câmera mostrava só o alto da cabeça (o rosto ficava fora)
+  const stage = h('div', { style: { height: '260px', position: 'relative', borderRadius: '16px', overflow: 'hidden', display: 'grid', placeItems: 'center', background: 'radial-gradient(circle at 50% 45%, rgba(120,150,255,.2), transparent 65%)' } }, h('canvas', { style: { width: '260px', height: '260px' } }));
+  const label = h('span', { class: 'pill', style: { position: 'absolute', left: '12px', bottom: '12px' } }, '');
+  stage.append(label);
+  requestAnimationFrame(() => {
+    const n3 = Nyx3D.create(stage.firstChild, { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
+    ST.view3d.push(n3);
+    const moods = [['idle', 'Parado'], ['done', 'Feliz'], ['talking', 'Falando'], ['listening', 'Ouvindo'], ['sleep', 'Dormindo']];
+    let i = 0; const step = () => { if (!stage.isConnected) return; const [m, l] = moods[i++ % moods.length]; n3.setMood(m); label.textContent = NyxI18n.tr(l, S.lang); setTimeout(step, 2600); };
+    step();
+    stage.addEventListener('mousemove', e => { const r = stage.getBoundingClientRect(); n3.look((e.clientX - r.left - r.width / 2) / 200, -(e.clientY - r.top - r.height / 2) / 150); });
+  });
+  const surprise = h('button', { class: 'btn', html: icon('spark', 15) + 'Surpreenda-me', onclick: async () => {
+    const pick = a => a[Math.floor(Math.random() * a.length)][0];
+    const colors = ['#d8e6ff', '#ffffff', '#9fc0ff', '#c9b8ff', '#ffd9a8', '#b8ffe0', '#ffb3c1'];
+    try { await nyx.call('settings:many', [['mascot.color', colors[Math.floor(Math.random() * colors.length)]], ['mascot.blush', Math.random() < 0.5], ['mascot.hat', pick(MASCOT_OPTS.hat)],
+      ['mascot.eyes', pick(MASCOT_OPTS.eyes)], ['mascot.face', pick(MASCOT_OPTS.face)], ['mascot.kind', pick(MASCOT_OPTS.kind)]]); } catch (e) { toast('Não salvei', e.message); }
+  } });
+  return h('div', { class: 'sec', style: { display: 'grid', gap: '10px' } }, stage, h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Passe o mouse para ele olhar. Cada mudança aparece aqui na hora.'), h('span', { class: 'sp' }), surprise));
+}
 function seg(key, options, after) {
   const el = h('div', { class: 'seg' });
   for (const [val, label] of options) el.append(h('button', { class: get(key) === val ? 'on' : '', onclick: async e => { const b = e.currentTarget; try { await set(key, val); $$('button', el).forEach(x => x.classList.toggle('on', x === b)); after?.(val); } catch {} } }, label));
@@ -907,7 +936,12 @@ const SET_VIEWS = {
   },
   mascot(b) {
     b.append(opt('Mostrar o fantasma', 'O corpo 3D espelhado do Nyx na área de trabalho. Dica: arraste para mudar de lugar; clique para conversar; clique direito abre isto aqui.', sw('mascot.enabled')),
-      opt('Qual mascote', 'Todos em 3D cromado, com a mesma voz e as mesmas reações.', seg('mascot.kind', [['ghost', 'Fantasma'], ['robot', 'Robô'], ['cat', 'Gato'], ['blob', 'Gotinha']]), true),
+      mascotPreview(),
+      opt('Qual mascote', 'Todos em 3D cromado, com a mesma voz e as mesmas reações.', wrapSeg('mascot.kind', MASCOT_OPTS.kind), true),
+      opt('Expressão', 'O jeito da boca. Ele ainda reage sozinho: fica feliz ao terminar, abre a boca ao ouvir e fala mexendo a boca.', wrapSeg('mascot.face', MASCOT_OPTS.face), true),
+      opt('Olhos', null, wrapSeg('mascot.eyes', MASCOT_OPTS.eyes), true),
+      opt('Acessório', null, wrapSeg('mascot.hat', MASCOT_OPTS.hat), true),
+      opt('Bochechas rosadas', null, sw('mascot.blush')),
       opt('Cor do metal', 'O fantasma é cromado: esta cor tinge o reflexo.', colorPick('mascot.color', ['#d8e6ff', '#ffffff', '#9fc0ff', '#7aa7ff', '#c9b8ff', '#ffd9a8', '#b8ffe0', '#ffb3c1']), true),
       opt('Tamanho', null, range('mascot.size', 0.6, 1.8, 0.05, v => Math.round(v * 100) + '%')),
       opt('Balões de fala', 'Dicas, avisos e respostas em balões.', sw('mascot.talk')),
@@ -1113,7 +1147,7 @@ async function onboarding() {
   applyTheme(S);
   $('#ver').textContent = 'v' + S.version;
   buildMenu(); startBg(); startTilt();
-  const brand = Nyx3D.create($('#brand3d'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind });
+  const brand = Nyx3D.create($('#brand3d'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
   ST.brand = brand;
   addEventListener('mousemove', e => brand.look((e.clientX - 40) / 600, -(e.clientY - 30) / 500));
   nyx.call('sec:engine').then(e => { ST.engine = e; const p = $('#engine'); if (p) p.textContent = e?.name || 'sem antivírus'; });

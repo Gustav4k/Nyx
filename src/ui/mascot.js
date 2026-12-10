@@ -9,7 +9,7 @@
   $('#bmic').innerHTML = icon('mic', 16); $('#bsend').innerHTML = icon('send', 16);
   const setSize = () => document.documentElement.style.setProperty('--ms', S.mascot.size);
   setSize();
-  const body = Nyx3D.create($('#body3d'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind });
+  const body = Nyx3D.create($('#body3d'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
 
   // ---------- movimento (mola criticamente amortecida: suave a 60 fps, sem trancos) ----------
   const W = () => innerWidth, H = () => innerHeight;

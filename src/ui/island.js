@@ -5,7 +5,7 @@
   let S = boot.settings, media = boot.live.media, wx = boot.live.weather, act = null, updateOn = !!boot.live.update;
   applyTheme(S);
   const pill = $('#pill');
-  const ava = Nyx3D.create($('#ava'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind });
+  const ava = Nyx3D.create($('#ava'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
   $('#bprev').innerHTML = icon('prev', 15); $('#bnext').innerHTML = icon('next', 15);
   $('#xmic').innerHTML = icon('mic', 16); $('#xopen').innerHTML = icon('ghost', 17); $('#xoff').innerHTML = icon('power', 16);
 
