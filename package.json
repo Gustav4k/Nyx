@@ -1,0 +1,54 @@
+{
+  "name": "nyx",
+  "version": "1.0.0",
+  "description": "Nyx — agente pessoal para o seu PC: ilha dinâmica, mascote, Claude Code e cuidado do sistema",
+  "license": "MIT",
+  "author": "Gustav4k",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/selftest.js",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "io.github.gustav4k.nyx",
+    "productName": "Nyx",
+    "afterPack": "scripts/pristine-exe.js",
+    "files": [
+      "src/**",
+      "assets/**",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "assets/icon.ico", "to": "nyx.ico" }
+    ],
+    "asarUnpack": [
+      "assets/ort.wasm",
+      "src/main/diskworker.js"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "signAndEditExecutable": false,
+      "target": "nsis",
+      "artifactName": "Nyx-Setup-${version}.exe"
+    },
+    "nsis": {
+      "include": "build/installer.nsh",
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "Nyx"
+    },
+    "publish": null
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}

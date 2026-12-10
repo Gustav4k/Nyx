@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: mediastream:;">
+<title>Nyx</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--acc2)"/><stop offset="1" stop-color="var(--acc)"/></linearGradient></defs></svg>
+<div id="app">
+  <aside id="nav">
+    <div class="brand"><canvas id="brand3d"></canvas><div><b>Nyx</b><span id="ver"></span></div></div>
+    <nav id="menu" aria-label="Seções"><div id="menuInk"></div></nav>
+    <div id="navfoot">
+      <div class="mini"><span>CPU</span><div class="b"><i id="mcpu"></i></div><span id="mcpuv" class="num">–</span></div>
+      <div class="mini"><span>RAM</span><div class="b"><i id="mram"></i></div><span id="mramv" class="num">–</span></div>
+    </div>
+  </aside>
+  <main id="main">
+    <header id="top"><h1 id="title"></h1><div id="agentChip"><span class="dotc"></span><span id="agentText" class="ell">Tudo tranquilo</span></div></header>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="modals"></div>
+<div id="toasts" aria-live="polite"></div>
+<script src="i18n.js"></script>
+<script src="common.js"></script>
+<script src="vendor/three.js"></script>
+<script src="nyx3d.js"></script>
+<script src="voice.js"></script>
+<script src="help.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

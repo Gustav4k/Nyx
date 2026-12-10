@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: mediastream:;">
+<title>Nyx</title>
+<link rel="stylesheet" href="mascot.css">
+</head>
+<body>
+<div id="ghost">
+  <div id="shadow"></div>
+  <canvas id="body3d"></canvas>
+  <div id="zzz" aria-hidden="true"><span>Z</span><span>Z</span><span>Z</span></div>
+  <div id="ears" aria-hidden="true"></div>
+</div>
+<div id="bubble" role="status" aria-live="polite">
+  <div id="btext"></div>
+  <form id="bform" autocomplete="off">
+    <input id="binput" maxlength="2000" placeholder="Fale com o Nyx…" aria-label="Mensagem para o Nyx">
+    <button type="button" id="bmic" class="ib" title="Falar (voz)"></button>
+    <button type="submit" id="bsend" class="ib" title="Enviar"></button>
+  </form>
+  <div id="bfoot"><button type="button" id="bopen">Abrir no chat</button><button type="button" id="bclose">Fechar</button></div>
+</div>
+<script src="i18n.js"></script>
+<script src="common.js"></script>
+<script src="vendor/three.js"></script>
+<script src="nyx3d.js"></script>
+<script src="voice.js"></script>
+<script src="mascot.js"></script>
+</body>
+</html>

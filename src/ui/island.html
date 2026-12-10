@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob: mediastream:;">
+<title>Nyx Island</title>
+<link rel="stylesheet" href="island.css">
+</head>
+<body>
+<div id="pill" class="compact">
+  <!-- compacta -->
+  <div class="row c-row">
+    <canvas id="ava"></canvas>
+    <b id="ctime" class="num">--:--</b>
+    <span id="cwx" class="chip"></span>
+    <span id="cmusic" class="chip music"><span class="eq"><i></i><i></i><i></i><i></i></span><span id="ctitle" class="ell"></span></span>
+    <span id="cact" class="chip act"><span class="spin"></span><span id="cactl" class="ell"></span></span>
+    <span id="cdot" class="dot" title="Atualização disponível"></span>
+  </div>
+  <!-- expandida -->
+  <div class="x-wrap">
+    <div class="x-top">
+      <div class="x-clock"><b id="xtime" class="num">--:--</b><span id="xdate"></span></div>
+      <div class="x-wx" id="xwx"></div>
+      <div class="x-stats"><div class="ring" id="rcpu"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="v" cx="18" cy="18" r="15"/></svg><span>CPU</span><b></b></div>
+        <div class="ring" id="rram"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/><circle class="v" cx="18" cy="18" r="15"/></svg><span>RAM</span><b></b></div></div>
+    </div>
+    <div class="x-media" id="xmedia">
+      <div class="art" id="xart"></div>
+      <div class="meta"><b id="xtitle" class="ell"></b><span id="xartist" class="ell"></span><div class="bar"><i id="xbar"></i></div></div>
+      <div class="ctl"><button id="bprev" aria-label="Anterior"></button><button id="bplay" aria-label="Tocar/pausar"></button><button id="bnext" aria-label="Próxima"></button></div>
+    </div>
+    <div class="x-act" id="xact"><span class="spin"></span><span id="xactl" class="ell"></span><div class="bar"><i id="xactbar"></i></div></div>
+    <form class="x-ask" id="xask" autocomplete="off">
+      <input id="xinput" maxlength="2000" placeholder="Pergunte ao Nyx…" aria-label="Pergunte ao Nyx">
+      <button type="button" id="xmic" aria-label="Falar"></button>
+      <button type="button" id="xopen" aria-label="Abrir painel"></button>
+      <button type="button" id="xoff" aria-label="Desligar a ilha" title="Desligar a ilha"></button>
+    </form>
+    <div class="x-reply" id="xreply" translate="no"></div>
+  </div>
+  <!-- aviso que cai na ilha -->
+  <div class="t-wrap" id="toast"><b id="ttitle" class="ell"></b><span id="tbody" class="ell2"></span></div>
+</div>
+<script src="i18n.js"></script>
+<script src="common.js"></script>
+<script src="vendor/three.js"></script>
+<script src="nyx3d.js"></script>
+<script src="voice.js"></script>
+<script src="island.js"></script>
+</body>
+</html>
