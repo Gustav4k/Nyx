@@ -492,7 +492,7 @@ VIEWS.space = v => {
   const g = h('div', { class: 'grid stagger' });
   g.append(h('div', { class: 'card s12', id: 'spDrives' }), h('div', { class: 'card s5 tilt', id: 'junkCard' }), h('div', { class: 'card s7', id: 'mapCard' }), h('div', { class: 'card s6 tilt', id: 'bigCard' }), h('div', { class: 'card s6 tilt', id: 'dupCard' }));
   v.append(g);
-  paintSpDrives(); paintJunk(); paintMap(); paintBig(); paintDups();
+  paintSpDrives(); paintJunk(); paintMap(); paintBig(); paintDups(); syncMap(); syncJunk();
 };
 function paintSpDrives() {
   const el = $('#spDrives'); if (!el) return;
@@ -521,8 +521,7 @@ function paintJunk() {
 }
 async function scanJunk() {
   ST.junkBusy = 'Medindo o lixo…'; ST.junkSel = null; paintJunk();
-  try { ST.live.junk = await nyx.call('junk:scan'); } catch (e) { toast('Lixo', e.message); }
-  ST.junkBusy = null; paintJunk();
+  try { await nyx.call('junk:scan'); } catch {} // o resultado chega por 'junkDone'
 }
 async function cleanJunk() {
   const j = ST.live.junk, pick = j.filter(x => ST.junkSel.has(x.id) && x.bytes);
@@ -533,12 +532,7 @@ async function cleanJunk() {
     pick.some(x => x.trash) ? h('p', { class: 'muted' }, 'Os instaladores vão para a Lixeira (dá para recuperar).') : null);
   if (!await confirmDo('Limpar ' + bytes(pick.reduce((n, x) => n + x.bytes, 0)) + '?', body, 'Limpar', true)) return;
   ST.junkBusy = 'Limpando…'; paintJunk();
-  try {
-    const r = await nyx.call('junk:clean', pick.map(x => x.id));
-    const freed = r.reduce((n, x) => n + (x.freed || 0), 0);
-    toast('Limpeza concluída', bytes(freed) + ' liberados' + (r.some(x => x.failed) ? ' (alguns arquivos em uso foram pulados)' : ''));
-    ST.live.junk = await nyx.call('junk:scan');
-  } catch (e) { toast('Limpeza', e.message); }
+  try { await nyx.call('junk:clean', pick.map(x => x.id)); } catch {} // o resultado chega por 'junkDone' (também se o painel tiver sido reaberto)
   ST.junkBusy = null; ST.junkSel = null; paintJunk(); nyx.call('disk:drives').then(d => { ST.live.drives = d; paintSpDrives(); });
 }
 // --- mapa (treemap) ---
@@ -546,8 +540,12 @@ const dirname = p => { const i = p.lastIndexOf('\\'); return i <= 2 ? p.slice(0,
 const basename = p => p.length <= 3 ? p : p.slice(p.lastIndexOf('\\') + 1);
 async function mapDisk(root) {
   ST.mapBusy = { files: 0, bytes: 0, at: root }; ST.map = null; paintMap();
-  try {
-    const r = await nyx.call('disk:map', root);
+  try { applyMap(await nyx.call('disk:map', root)); } catch (e) { if (!/interrompida/.test(e.message)) toast('Mapa do disco', e.message); }
+  ST.mapBusy = null; paintMap(); paintBig();
+}
+function applyMap(r) {
+  if (!r) return;
+  {
     ST.map = r; ST.mapPath = r.root;
     const idx = new Map(), size = new Map(r.dirs);
     for (const [p, s] of r.dirs) { if (p === r.root) continue; const d = dirname(p); (idx.get(d) || idx.set(d, []).get(d)).push({ path: p, size: s }); }
@@ -555,8 +553,23 @@ async function mapDisk(root) {
     ST.mapIdx = { idx, size };
     const prev = ST.history?.disk?.filter(x => x.root === r.root).at(-2);
     ST.mapPrev = prev ? new Map(prev.top) : null;
-  } catch (e) { if (!/interrompida/.test(e.message)) toast('Mapa do disco', e.message); }
-  ST.mapBusy = null; paintMap(); paintBig();
+  }
+}
+// ao abrir a aba (ou o painel de novo): o mapa em andamento ou pronto vem do processo principal
+// o que sobrou de uma limpeza e por quê (arquivos em uso: navegador aberto, programa usando a pasta Temp…)
+function cleanReport(r) {
+  const freed = r.reduce((n, x) => n + (x.freed || 0), 0), names = Object.fromEntries((ST.live.junk || []).map(j => [j.id, j.name]));
+  const T = t => NyxI18n.tr(t, S.lang); // cada nome traduzido antes de juntar (a frase inteira não casa com o dicionário)
+  const stuck = r.filter(x => x.failed).map(x => T((names[x.id] || x.id) + (x.id === 'browser' ? ' (feche o navegador)' : '')));
+  toast('Limpeza concluída', bytes(freed) + ' liberados' + (stuck.length ? '. Ficaram arquivos em uso: ' + stuck.join(', ') + '.' : ''));
+}
+function syncJunk() {
+  if (ST.junkBusy) return;
+  nyx.call('junk:state').then(s => { if (s.junk) ST.live.junk = s.junk; if (s.busy && !ST.junkBusy) ST.junkBusy = s.busy; paintJunk(); }).catch(() => {});
+}
+function syncMap() {
+  if (ST.map || ST.mapBusy) return;
+  nyx.call('disk:state').then(s => { if (ST.map || ST.mapBusy) return; if (s.map) applyMap(s.map); else if (s.busy) ST.mapBusy = { ...s.busy }; else return; paintMap(); paintBig(); }).catch(() => {});
 }
 function paintMap() {
   const el = $('#mapCard'); if (!el) return;
@@ -1143,6 +1156,8 @@ async function onboarding() {
     const j = $('#junkPath'); if (j && p.at) j.textContent = p.at;
     const d = $('#dupAt'); if (d && p.at) d.textContent = p.at;
   });
+  nyx.on('junkDone', d => { const was = ST.junkBusy; ST.junkBusy = null; if (d.junk) { ST.live.junk = d.junk; ST.junkSel = null; } if (d.clean) cleanReport(d.clean); else if (d.error && was) toast('Limpeza', d.error); paintJunk(); });
+  nyx.on('mapDone', r => { if (!ST.mapBusy) return; if (r) applyMap(r); ST.mapBusy = null; paintMap(); paintBig(); }); // mapa que terminou enquanto esta tela não esperava por ele
   nyx.on('connectors', c => { ST.connectors = c; paintConnectors(); });
   nyx.on('ccWarn', w => { ST.live.ccWarn = w; });
   nyx.on('toast', t => { if (document.hasFocus()) toast(t.title, t.body, t.route); });

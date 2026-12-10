@@ -31,9 +31,15 @@ async function drives() {
 
 // ---------- trabalhador de disco ----------
 const WORKER = path.join(__dirname, 'diskworker.js').replace('app.asar' + path.sep, 'app.asar.unpacked' + path.sep);
-let running = null;
+// uma tarefa de disco por vez, em fila (antes a 2ª era recusada: limpar durante um mapeamento não fazia nada)
+let running = null, queue = Promise.resolve(), pending = 0;
 function work(job, onProgress) {
-  if (running) return Promise.reject(new Error('Já tem uma análise de disco em andamento.'));
+  pending++;
+  const p = queue.then(() => runJob(job, onProgress)).finally(() => { pending--; });
+  queue = p.catch(() => {});
+  return p;
+}
+function runJob(job, onProgress) {
   return new Promise((res, rej) => {
     const w = new Worker(WORKER, { workerData: job });
     running = w;
@@ -43,6 +49,7 @@ function work(job, onProgress) {
   });
 }
 const cancelWork = () => { running?.terminate(); running = null; };
+const workBusy = () => pending > 0;
 
 // ---------- lixo conhecido ----------
 const L = process.env.LOCALAPPDATA || '', R = process.env.APPDATA || '', W = process.env.SystemRoot || 'C:\\Windows', HOME = os.homedir();
@@ -334,4 +341,4 @@ function score({ st, drv, sec, tips }) {
   return Math.max(5, Math.min(100, Math.round(s)));
 }
 
-module.exports = { threatTimes, stats, drives, work, cancelWork, junkScan, junkClean, perfReport, killProcs, setStartup, desktopApps, setDesktopStartup, setPlan, securityReport, virusScan, cancelScan, disinfect, avEngine, insights, score, PLANS };
+module.exports = { threatTimes, stats, drives, work, cancelWork, workBusy, junkScan, junkClean, perfReport, killProcs, setStartup, desktopApps, setDesktopStartup, setPlan, securityReport, virusScan, cancelScan, disinfect, avEngine, insights, score, PLANS };

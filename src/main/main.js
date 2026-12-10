@@ -47,12 +47,12 @@ function createPanel(show) {
   return panel;
 }
 // painel fechado há 1 min e sem tarefa rodando: sai da memória (é a parte que mais gasta RAM); reabre em ~1 s
-let unloadT = null;
+let unloadT = null, mapJob = null, lastMap = null, junkJob = null;
 function unloadPanelLater() {
   clearTimeout(unloadT);
   unloadT = setTimeout(function tryUnload() {
     if (!panel || panel.isDestroyed() || panel.isVisible()) return;
-    if (Object.keys(running).length) { unloadT = setTimeout(tryUnload, 30000); return; } // resposta chegando: espera terminar
+    if (Object.keys(running).length || sys.workBusy()) { unloadT = setTimeout(tryUnload, 30000); return; } // resposta chegando ou disco sendo medido: espera terminar
     panel.destroy(); panel = null;
   }, 60000);
 }
@@ -625,13 +625,17 @@ const API = {
   'disk:map': async (e, root) => {
     if (typeof root !== 'string' || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) throw new Error('pasta inválida');
     agent('scanning', 'Medindo o disco…');
+    // o mapa fica guardado aqui: o painel pode sair da memória no meio do caminho e, ao voltar, pede o estado em 'disk:state'
+    mapJob = { files: 0, bytes: 0, at: path.resolve(root) };
     try {
-      const r = await sys.work({ op: 'map', root: path.resolve(root) }, p => send('diskProgress', p));
+      const r = await sys.work({ op: 'map', root: path.resolve(root) }, p => { Object.assign(mapJob, p); send('diskProgress', p); });
+      lastMap = r; mapJob = null; send('mapDone', r);
       r.big.forEach(f => lastFiles.add(f.path));
       const h = store.get().history.disk; h.push({ at: Date.now(), root: r.root, bytes: r.bytes, top: r.dirs.filter(([p]) => path.dirname(p) === r.root).sort((a, b) => b[1] - a[1]).slice(0, 30) });
       if (h.length > 30) h.shift(); store.save();
       agent('done', 'Mapa pronto'); return r;
-    } finally { setTimeout(() => agent('idle'), 3000); }
+    } catch (e) { send('mapDone', null); throw e; }
+    finally { mapJob = null; setTimeout(() => agent('idle'), 3000); }
   },
   'disk:dups': async (e, root) => {
     if (typeof root !== 'string' || !fs.existsSync(root)) throw new Error('pasta inválida');
@@ -639,13 +643,25 @@ const API = {
     try { const r = await sys.work({ op: 'dups', root }, p => send('diskProgress', p)); r.groups.forEach(g => g.paths.forEach(p => lastFiles.add(p))); return r; }
     finally { agent('idle'); }
   },
+  'disk:state': () => ({ busy: mapJob, map: lastMap }),
   'disk:cancel': () => sys.cancelWork(),
-  'junk:scan': async () => { live.junk = await sys.junkScan(p => send('diskProgress', p)); recompute(); return live.junk; },
+  // a limpeza também guarda o estado aqui: o painel pode sair da memória no meio e, ao voltar, pede 'junk:state'
+  'junk:scan': async () => {
+    junkJob = 'Medindo o lixo…';
+    try { live.junk = await sys.junkScan(p => send('diskProgress', p)); recompute(); send('junkDone', { junk: live.junk }); return live.junk; }
+    catch (e) { send('junkDone', { error: e.message }); throw e; } finally { junkJob = null; }
+  },
+  'junk:state': () => ({ busy: junkJob, junk: live.junk }),
   'junk:clean': async (e, ids) => {
     if (!S().perms.cleanup) throw new Error('Limpeza está desligada em Ajustes → Permissões.');
-    agent('working', 'Limpando…');
-    try { const r = await sys.junkClean((ids || []).filter(x => typeof x === 'string'), p => send('diskProgress', p), f => shell.trashItem(f)); refreshDrives(); agent('done', 'Limpo!'); return r; }
-    finally { setTimeout(() => agent('idle'), 3000); }
+    agent('working', 'Limpando…'); junkJob = 'Limpando…';
+    try {
+      const r = await sys.junkClean((ids || []).filter(x => typeof x === 'string'), p => send('diskProgress', p), f => shell.trashItem(f));
+      refreshDrives(); agent('done', 'Limpo!');
+      live.junk = await sys.junkScan(() => {}).catch(() => live.junk); recompute(); // já mede de novo, para a tela mostrar o que sobrou
+      send('junkDone', { junk: live.junk, clean: r }); return r;
+    } catch (e) { send('junkDone', { error: e.message }); throw e; }
+    finally { junkJob = null; setTimeout(() => agent('idle'), 3000); }
   },
   'file:trash': async (e, p) => { if (!S().perms.cleanup) throw new Error('Limpeza desligada em Permissões.'); if (!lastFiles.has(p)) throw new Error('arquivo fora da lista'); await shell.trashItem(p); lastFiles.delete(p); return true; },
   'file:show': (e, p) => { if (chatFile(p) || live.scan?.found.some(f => f.path === p) || (typeof p === 'string' && fs.existsSync(p) && fs.statSync(p).isDirectory())) shell.showItemInFolder(p); },
