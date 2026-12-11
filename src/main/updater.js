@@ -11,7 +11,7 @@ function newer(a, b) { const x = parse(a), y = parse(b); for (let i = 0; i < 4; 
 
 let latest = null;
 async function check() {
-  const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { 'User-Agent': 'Nyx-updater', Accept: 'application/vnd.github+json' } });
+  const r = await net.fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { cache: 'no-store', headers: { 'User-Agent': 'Nyx-updater', Accept: 'application/vnd.github+json', 'Cache-Control': 'no-cache' } });
   if (r.status === 404) return (latest = null);
   if (!r.ok) throw new Error('GitHub respondeu ' + r.status);
   const j = await r.json();

@@ -1,5 +1,5 @@
 // Nyx — processo principal: janelas (painel, ilha dinâmica, mascote), bandeja, atalhos, IA/Claude Code e cuidado do PC.
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, globalShortcut, shell, Notification, dialog, session, clipboard } = require('electron');
+const { app, powerMonitor, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, globalShortcut, shell, Notification, dialog, session, clipboard } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), net = require('net');
 const store = require('./store'), sys = require('./system'), ai = require('./ai'), cc = require('./claude');
 const quick = require('./quick'), NyxJokes = require('../ui/jokes.js');
@@ -535,7 +535,10 @@ async function startScan(kind, folder) {
 }
 
 // ---------- atualizações ----------
+// Falha de rede logo ao ligar o PC é comum: tenta de novo em 15 s, 1 min e 5 min em vez de esperar o próximo ciclo.
+let updTry = 0, updLast = 0;
 async function checkUpdates(manual) {
+  updLast = Date.now();
   try {
     const u = await updater.check();
     live.update = u;
@@ -544,8 +547,12 @@ async function checkUpdates(manual) {
       showPanel(); setTimeout(() => panel?.webContents.send('nyx:updatePrompt', u), 600);
       notify('Nova versão do Nyx: ' + u.version, 'Veja o que há de novo.', 'settings:updates');
     } else if (manual) notify('Você já está na versão mais nova', 'Nyx ' + app.getVersion());
-    return u;
-  } catch (e) { if (manual) notify('Não consegui procurar atualização', e.message); return null; }
+    updTry = 0; return u;
+  } catch (e) {
+    if (manual) notify('Não consegui procurar atualização', e.message);
+    else if (updTry < 3) setTimeout(() => S().updates.auto && checkUpdates(false), [15e3, 60e3, 300e3][updTry++]);
+    return null;
+  }
 }
 
 // ---------- API para as telas (uma porta só, com lista do que existe) ----------
@@ -966,7 +973,10 @@ app.whenReady().then(async () => {
   setInterval(recompute, 30000);
   if (!TEST) {
     setTimeout(() => S().updates.auto && checkUpdates(false), 3000);
-    setInterval(() => S().updates.auto && checkUpdates(false), 20 * 60000); // 3 consultas/hora: bem abaixo do limite de 60/h do GitHub sem login
+    setInterval(() => S().updates.auto && checkUpdates(false), 10 * 60000); // 6 consultas/hora: bem abaixo do limite de 60/h do GitHub sem login
+    const soon = () => S().updates.auto && Date.now() - updLast > 2 * 60000 && checkUpdates(false); // ao acordar o PC ou voltar à rede
+    powerMonitor.on('resume', () => setTimeout(soon, 5000));
+    app.on('browser-window-focus', soon);
     // o Nyx dá uma olhada geral sozinho pouco depois de ligar (só lê; não muda nada)
     setTimeout(async () => {
       try { live.sec = await sys.securityReport(); } catch {}
