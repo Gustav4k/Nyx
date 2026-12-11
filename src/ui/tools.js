@@ -1,7 +1,6 @@
 // Aba "Recursos": alarmes, lembretes, timer/pomodoro, cronômetro, notas, tarefas e gerador de senhas.
-// O mesmo código serve ao PC e ao Android; o que muda vem em `api`:
-//   api.load() → dados; api.save(patch); api.timer(segundos, rótulo) / api.timerStop(); api.platform ('pc' | 'android')
-//   api.systemAlarm?(alarme) → Android: cria o alarme no relógio do próprio celular (toca mesmo com o app fechado)
+// O que vem do PC chega em `api`: api.load() → dados; api.save(patch); api.timer(segundos, rótulo) / api.timerStop();
+//   api.pc → ajustes, área de transferência
 const NyxTools = (() => {
   const dayName = (d, f) => new Date(2024, 0, 7 + d).toLocaleDateString(LOC(), { weekday: f }); // 7/jan/2024 é domingo: nomes no idioma escolhido
   const pad = n => String(n).padStart(2, '0');
@@ -21,7 +20,7 @@ const NyxTools = (() => {
     const paintAlarms = () => alarmList.replaceChildren(...(data.alarms.length ? data.alarms.map(a => h('div', { class: 'item a4' },
       h('b', { class: 'num', style: { fontSize: '22px' } }, a.time),
       h('div', { style: { minWidth: 0 } }, h('div', { class: 't ell' }, a.label || 'Alarme'), h('div', { class: 'd' }, a.days.length === 7 ? 'Todos os dias' : a.days.length ? a.days.map(d => dayName(d, 'short')).join(', ') : 'Uma vez')),
-      api.platform === 'android' ? h('span', { class: 'pill' }, 'No relógio') : h('button', { class: 'switch', role: 'switch', 'aria-checked': String(a.on), 'aria-label': 'Ligar ou desligar', onclick: async e => { a.on = !a.on; e.currentTarget.setAttribute('aria-checked', String(a.on)); await save({ alarms: data.alarms }); } }),
+      h('button', { class: 'switch', role: 'switch', 'aria-checked': String(a.on), 'aria-label': 'Ligar ou desligar', onclick: async e => { a.on = !a.on; e.currentTarget.setAttribute('aria-checked', String(a.on)); await save({ alarms: data.alarms }); } }),
       h('button', { class: 'btn sm ghost', title: 'Apagar', 'aria-label': 'Apagar alarme', html: icon('trash', 14), onclick: async () => { data.alarms = data.alarms.filter(x => x !== a); await save({ alarms: data.alarms }); paintAlarms(); } })))
       : [h('div', { class: 'muted' }, 'Nenhum alarme ainda.')]));
     const time = h('input', { class: 'field', type: 'time', value: '07:00', 'aria-label': 'Hora do alarme' });
@@ -32,12 +31,11 @@ const NyxTools = (() => {
     const addAlarm = h('button', { class: 'btn pri', html: icon('plus', 15) + 'Adicionar', onclick: async () => {
       if (!/^\d\d:\d\d$/.test(time.value)) return toast('Alarme', 'Escolha a hora.');
       const a = { id: uid(), time: time.value, days: [...daySel].sort(), label: label.value.trim().slice(0, 60), on: true };
-      if (api.systemAlarm) { try { await api.systemAlarm(a); } catch (e) { return toast('Alarme', e.message); } }
       data.alarms.push(a); await save({ alarms: data.alarms }); label.value = ''; paintAlarms(); toast('Alarme criado', a.time + (a.label ? ' · ' + a.label : ''));
     } });
     paintAlarms();
     grid.append(card('Alarmes', 'clock', h('div', { class: 'row wrap' }, time, label), days, h('div', { class: 'row' }, addAlarm,
-      h('span', { class: 'muted', style: { fontSize: '12px' } }, api.platform === 'android' ? 'O alarme vai para o relógio do celular e toca mesmo com o Nyx fechado. Para mudar ou apagar, use o app Relógio.' : 'Toca com o PC ligado (não acorda o PC da suspensão). Sem dias marcados, toca uma vez.')), alarmList));
+      h('span', { class: 'muted', style: { fontSize: '12px' } }, 'Toca com o PC ligado (não acorda o PC da suspensão). Sem dias marcados, toca uma vez.')), alarmList));
 
     // ---- lembretes ----
     const remList = h('div', { class: 'list' });

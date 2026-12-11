@@ -477,6 +477,12 @@ const Nyx3D = (() => {
       bump(k = 1) { st.bumpV += 3.2 * k; },
       trick(name, ms = { jump: 1000, flip: 1100, spin: 1300, dance: 4200, wave: 2200, tickle: 900, dizzy: 1800, nod: 900, love: 2400, boo: 1300, tada: 1500 }[name] || 1000) { st.trick = { name, ms, t0: performance.now() }; },
       get busy() { return !!st.trick; },
+      // onde o corpo aparece dentro do canvas (frações 0..1), parado: para o balão e os efeitos ficarem colados nele
+      bodyRect() {
+        cam.updateMatrixWorld();
+        const top = new T.Vector3(0, box.max.y, 0).project(cam), bot = new T.Vector3(0, box.min.y, 0).project(cam), side = new T.Vector3(frameSide - 0.24, 0, 0).project(cam);
+        return { top: (1 - top.y) / 2, bottom: (1 - bot.y) / 2, left: (1 - side.x) / 2, right: (1 + side.x) / 2 };
+      },
       level(v) { st.level = Math.max(0, Math.min(1, v)); },
       setAccent(c) { if (c === accent) return; accent = c; scene.environment?.dispose(); scene.environment = makeEnv(renderer, c); ringMat.color.set(c); glowMat.color.set(c); glowMat.emissive.set(c); },
       setTint(c) { bodyMat.color.set(c); },

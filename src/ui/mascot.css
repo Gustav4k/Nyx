@@ -4,7 +4,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #body3d { position: absolute; inset: 0; width: 100%; height: 100%; }
 #shadow { position: absolute; left: 22%; right: 22%; bottom: 2%; height: 9%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .45), transparent); will-change: transform, opacity; }
 /* cochilo: "Z" de quadrinho saindo da cabeça, subindo em zigue-zague e crescendo */
-#zzz { position: absolute; right: 22%; top: 18%; width: 1px; height: 1px; pointer-events: none; opacity: 0; transition: opacity calc(.6s * var(--motion, 1)); }
+#zzz { position: absolute; right: var(--headR, 22%); top: calc(var(--head, 18%) + 2%); width: 1px; height: 1px; pointer-events: none; opacity: 0; transition: opacity calc(.6s * var(--motion, 1)); }
 #zzz.on { opacity: 1; }
 #zzz span { position: absolute; left: 0; bottom: 0; font: 900 calc(32px * var(--ms, 1)) / 1 'Segoe Print', 'Comic Sans MS', 'Bahnschrift', sans-serif; color: #fff;
   -webkit-text-stroke: calc(2.5px * var(--ms, 1)) #16224a; paint-order: stroke fill; text-shadow: 0 2px 0 #16224a, 0 0 14px var(--acc, #4c8dff);
@@ -55,7 +55,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #bfun button { cursor: pointer; white-space: nowrap; }
 /* corações ao receber carinho */
 #hearts { position: absolute; inset: 0; pointer-events: none; }
-.heart { position: absolute; top: 30%; color: #ff6fa5; font-size: calc(22px * var(--ms, 1)); text-shadow: 0 2px 8px rgba(255, 80, 140, .5); animation: heartUp calc(1.6s * var(--motion, 1)) ease-out forwards; opacity: 0; }
+.heart { position: absolute; top: calc(var(--head, 30%) + 8%); color: #ff6fa5; font-size: calc(22px * var(--ms, 1)); text-shadow: 0 2px 8px rgba(255, 80, 140, .5); animation: heartUp calc(1.6s * var(--motion, 1)) ease-out forwards; opacity: 0; }
 @keyframes heartUp { 0% { opacity: 0; transform: translateY(0) scale(.4); } 20% { opacity: 1; transform: translateY(-12px) scale(1.1); } 100% { opacity: 0; transform: translateY(-90px) scale(.8) rotate(12deg); } }
 
 .rps { display: flex; gap: 8px; margin-top: 8px; }
@@ -63,5 +63,5 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 .rps button:hover { transform: translateY(-2px) scale(1.06); }
 
 /* confete no mortal e na comemoração */
-.confetti { position: absolute; top: 28%; width: 7px; height: 11px; border-radius: 2px; opacity: 0; animation: confetti calc(1.5s * var(--motion, 1)) cubic-bezier(.2, .7, .3, 1) forwards; }
+.confetti { position: absolute; top: calc(var(--head, 28%) + 6%); width: 7px; height: 11px; border-radius: 2px; opacity: 0; animation: confetti calc(1.5s * var(--motion, 1)) cubic-bezier(.2, .7, .3, 1) forwards; }
 @keyframes confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 35% { opacity: 1; transform: translate(calc(var(--dx) * .6), -70px) rotate(calc(var(--rot) * .4)); } 100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--rot)); } }

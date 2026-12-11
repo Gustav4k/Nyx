@@ -10,6 +10,9 @@
   const setSize = () => document.documentElement.style.setProperty('--ms', S.mascot.size);
   setSize();
   const body = Nyx3D.create($('#body3d'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
+  // efeitos (Z do cochilo, corações, confete) na altura da cabeça de verdade
+  const placeFx = () => { const r = body.bodyRect(); ghost.style.setProperty('--head', (r.top * 100).toFixed(1) + '%'); ghost.style.setProperty('--headR', ((1 - r.right) * 100 + 4).toFixed(1) + '%'); };
+  requestAnimationFrame(placeFx); addEventListener('resize', placeFx);
 
   // ---------- movimento (mola criticamente amortecida: suave a 60 fps, sem trancos) ----------
   const W = () => innerWidth, H = () => innerHeight;
@@ -170,8 +173,10 @@
   // ---------- balão ----------
   let hideTimer = null, lastReplyChat = null;
   function placeBubble() {
-    const bw = bubble.offsetWidth, bh = bubble.offsetHeight, left = p.x + gw() / 2 > W() / 2;
-    let x = left ? p.x - bw + gw() * 0.2 : p.x + gw() * 0.8, y = p.y - bh * 0.35;
+    // colado na cabeça e na lateral do corpo visível (o canvas tem folga em cima para os pulos)
+    const bw = bubble.offsetWidth, bh = bubble.offsetHeight, left = p.x + gw() / 2 > W() / 2, r = body.bodyRect();
+    const headY = p.y + gh() * r.top, sideX = left ? p.x + gw() * r.left : p.x + gw() * r.right;
+    let x = left ? sideX - bw + 6 : sideX - 6, y = headY - bh * 0.55;
     x = clamp(x, 8, W() - bw - 8); y = clamp(y, 8, H() - bh - 8);
     bubble.style.left = x + 'px'; bubble.style.top = y + 'px';
     bubble.style.setProperty('--ox', left ? '100%' : '0%');

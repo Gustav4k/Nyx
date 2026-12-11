@@ -72,7 +72,7 @@ function startTilt() {
 // ---------- navegação ----------
 const ROUTES = [['home', 'Início', 'home'], ['chat', 'Conversar', 'chat'], ['security', 'Segurança', 'shield'], ['space', 'Espaço', 'disk'], ['perf', 'Desempenho', 'bolt'], ['tools', 'Recursos', 'grid'], ['connectors', 'Conectores', 'plug'], ['settings', 'Ajustes', 'gear']];
 const VIEWS = {
-  tools(v) { NyxTools.render(v, { platform: 'pc', load: () => nyx.call('tools:get'), save: p => nyx.call('tools:save', p), timer: (s, l) => nyx.call('tools:timer', s, l), timerStop: () => nyx.call('tools:timer', 0), pc: { get: k => get(k), set: (k, v) => set(k, v), clipCopy: i => nyx.call('clip:copy', i), clipClear: () => nyx.call('clip:clear') } }); },
+  tools(v) { NyxTools.render(v, { load: () => nyx.call('tools:get'), save: p => nyx.call('tools:save', p), timer: (s, l) => nyx.call('tools:timer', s, l), timerStop: () => nyx.call('tools:timer', 0), pc: { get: k => get(k), set: (k, v) => set(k, v), clipCopy: i => nyx.call('clip:copy', i), clipClear: () => nyx.call('clip:clear') } }); },
 };
 function buildMenu() {
   for (const [id, label, ic] of ROUTES) $('#menu').append(h('button', { 'data-r': id, onclick: () => go(id), html: icon(ic, 19) + `<span>${label}</span><i class="badge"></i>` }));
