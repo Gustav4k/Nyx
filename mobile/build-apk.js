@@ -7,16 +7,20 @@ fs.rmSync(www, { recursive: true, force: true }); fs.mkdirSync(www);
 for (const f of fs.readdirSync(path.join(__dirname, 'web'))) fs.copyFileSync(path.join(__dirname, 'web', f), path.join(www, f));
 for (const f of ['i18n.js', 'common.js', 'help.js', 'tools.js', 'panel.css']) fs.copyFileSync(path.join(ui, f), path.join(www, f));
 fs.copyFileSync(require.resolve('@capacitor/core/dist/capacitor.js'), path.join(www, 'capacitor.js')); // traz o registerPlugin (a ponte nativa só injeta o básico)
+if (process.argv.includes('--web')) { console.log('www pronto'); process.exit(0); } // só a página, para testar no navegador
 const run = (c, o = {}) => execSync(c, { stdio: 'inherit', cwd: __dirname, ...o });
 if (!fs.existsSync(path.join(__dirname, 'android'))) run('npx cap add android');
 const app = path.join(__dirname, 'android', 'app'), java = path.join(app, 'src', 'main', 'java', 'io', 'github', 'gustav4k', 'nyx');
 fs.mkdirSync(java, { recursive: true });
-for (const f of ['MainActivity.java', 'VaultPlugin.java']) fs.copyFileSync(path.join(__dirname, 'native', f), path.join(java, f));
+for (const f of ['MainActivity.java', 'VaultPlugin.java', 'DevicePlugin.java']) fs.copyFileSync(path.join(__dirname, 'native', f), path.join(java, f));
 // permissões: criar alarme no Relógio e mostrar notificações (Android 13+)
 const mf = path.join(app, 'src', 'main', 'AndroidManifest.xml');
 let m = fs.readFileSync(mf, 'utf8');
-for (const p of ['com.android.alarm.permission.SET_ALARM', 'android.permission.POST_NOTIFICATIONS', 'android.permission.USE_EXACT_ALARM']) // USE_EXACT_ALARM: app de alarme; sem ela o Android abre a tela de permissão a cada lembrete
+for (const p of ['com.android.alarm.permission.SET_ALARM', 'android.permission.POST_NOTIFICATIONS', 'android.permission.USE_EXACT_ALARM', 'android.permission.QUERY_ALL_PACKAGES', 'android.permission.MANAGE_EXTERNAL_STORAGE']) // USE_EXACT_ALARM: app de alarme; sem ela o Android abre a tela de permissão a cada lembrete
   if (!m.includes(p)) m = m.replace('</manifest>', `    <uses-permission android:name="${p}" />\n</manifest>`);
+// Android 10 e antes: leitura/escrita comum dos arquivos (do 11 em diante vale o "acesso a todos os arquivos")
+if (!m.includes('READ_EXTERNAL_STORAGE')) m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n</manifest>');
+if (!m.includes('requestLegacyExternalStorage')) m = m.replace('<application', '<application android:requestLegacyExternalStorage="true"');
 fs.writeFileSync(mf, m);
 // barras do sistema escuras (o tema padrão deixava as barras brancas com ícones brancos)
 const sty = path.join(app, 'src', 'main', 'res', 'values', 'styles.xml');

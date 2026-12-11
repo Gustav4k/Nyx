@@ -127,6 +127,22 @@ t('idioma e mascote só aceitam valores conhecidos', () => {
   assert.throws(() => store.setSetting('mascot.kind', '__proto__'));
 });
 
+t('comandos rápidos (timer, alarme, lembrete, contas, conversões)', () => {
+  const q = require('../src/main/quick'), now = new Date(2026, 11, 11, 10, 0);
+  assert.deepStrictEqual(q.parse('timer 10 min', now), { kind: 'timer', secs: 600 });
+  assert.strictEqual(q.parse('alarme para as 6h acordar cedo', now).time, '06:00');
+  assert.strictEqual(q.parse('wake me up at 7 pm', now).time, '19:00');
+  assert.strictEqual(q.parse('alarme 25:00', now), null);
+  assert.strictEqual(q.parse('me lembre em 20 min de beber água', now).at, now.getTime() + 1200e3);
+  assert.strictEqual(new Date(q.parse('lembrete 9h reunião', now).at).getDate(), 12); // 9h já passou: amanhã
+  assert.strictEqual(q.parse('= 2+3*4', now).result, 14);
+  assert.strictEqual(q.parse('15% de 80', now).result, 12);
+  assert.strictEqual(Math.round(q.parse('30 c para f', now).result), 86);
+  assert.strictEqual(q.parse('1/0', now), null);
+  assert.strictEqual(q.parse('oi tudo bem', now), null);
+  assert.strictEqual(q.calc('process.exit()'), null); // nada de código: só números e operadores
+});
+
 setTimeout(() => { // o salvamento é atrasado 300 ms: espera ele antes de apagar a pasta de teste
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${n} testes passaram.`);

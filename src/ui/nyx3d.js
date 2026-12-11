@@ -126,7 +126,7 @@ const Nyx3D = (() => {
         const inner = new T.Mesh(new T.SphereGeometry(0.085, 24, 16), glow); inner.position.set(sd * 0.38, CY + 0.43, 0.03); inner.scale.z = 0.35; parts.push(inner);
       }
       const nose = new T.Mesh(new T.SphereGeometry(1, 20, 14), new T.MeshPhysicalMaterial({ color: 0x0b0d14, roughness: 0.2, clearcoat: 1 }));
-      nose.scale.set(0.05, 0.035, 0.03); nose.position.set(0, CY + 0.045, sphere(R, CY)(0, CY + 0.045) + 0.01); parts.push(nose);
+      nose.scale.set(0.05, 0.035, 0.03); nose.position.set(0, CY + 0.045, sphere(R, CY)(0, CY + 0.045) + 0.01); nose.userData.faceNose = true; parts.push(nose);
       return { geo, parts, anim, hem: true };
     }
     if (kind === 'alien') {
@@ -277,6 +277,13 @@ const Nyx3D = (() => {
     }
     const hat = hatFor(look.hat, kind, HD, glowMat);
     if (hat) root.add(hat);
+    // o rosto é desenhado por cima do corpo: antes, olhos e boca (peças planas numa cabeça curva) afundavam na pele
+    // quando o mascote virava. Um "marcador" limpa a profundidade logo antes do rosto; de costas, o rosto some.
+    let nose = null; root.traverse(o => { if (o.userData.faceNose) nose = o; });
+    const faceParts = [...eyes, mouth, ...cheeks, ...(nose ? [nose] : []), ...(look.hat === 'glasses' && hat ? [hat] : [])];
+    const clearMark = new T.Mesh(new T.PlaneGeometry(0.001, 0.001), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    clearMark.renderOrder = 9; clearMark.frustumCulled = false; clearMark.onBeforeRender = r => r.clearDepth(); root.add(clearMark);
+    faceParts.forEach((fp, i) => fp.traverse(o => { if (o.isMesh) o.renderOrder = fp === hat ? 11 : 10; }));
 
     // anel que "escaneia" o corpo, satélites quando trabalha
     const ringMat = new T.MeshBasicMaterial({ color: new T.Color(accent), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false });
@@ -307,9 +314,10 @@ const Nyx3D = (() => {
     const ro = new ResizeObserver(resize); ro.observe(canvas); resize();
 
     // estado animado
-    const st = { mood: 'idle', look: new T.Vector2(), lookT: new T.Vector2(), blink: 0, nextBlink: performance.now() + 2500, bump: 0, bumpV: 0, level: 0, spin: 0, paused: false, t0: performance.now(), facing: 0, facingT: 0 };
+    const st = { mood: 'idle', look: new T.Vector2(), lookT: new T.Vector2(), blink: 0, nextBlink: performance.now() + 2500, bump: 0, bumpV: 0, level: 0, spin: 0, paused: false, t0: performance.now(), facing: 0, facingT: 0, trick: null };
     const pos = geo.attributes.position, base = geo.userData.base;
     let last = performance.now();
+    const faceLook = new T.Vector2();
 
     function frame(now) {
       if (st.paused) return;
@@ -318,7 +326,11 @@ const Nyx3D = (() => {
       resize();
       // saia ondulando (mais rápido quando trabalha); a gotinha balança inteira; os outros só mexem as peças
       const speed = m === 'working' || m === 'scanning' ? 5.5 : m === 'sleep' ? 1.2 : 3;
-      for (const f of shape.anim) f(t, m);
+      // truques (pulo, giro, dança, aceno, cócegas, tontura): duram pouco e somam ao movimento normal
+      let tk = st.trick, tp = 0;
+      if (tk) { tp = (now - tk.t0) / tk.ms; if (tp >= 1) { st.trick = tk = null; tp = 0; } }
+      const tn = tk?.name, armMood = tn === 'wave' || tn === 'dance' || tn === 'love' ? 'done' : m;
+      for (const f of shape.anim) f(t, armMood);
       // a barra ondula de leve (mais rápido quando trabalha); a gotinha balança como água
       if (shape.wave === 'drop') {
         const sway = Math.sin(t * speed * 0.55) * 0.07, breathe = 0.012 * Math.sin(t * speed * 0.8);
@@ -344,15 +356,28 @@ const Nyx3D = (() => {
       st.facing += (st.facingT - st.facing) * Math.min(1, dt * 5);
       root.rotation.y = (m === 'thinking' ? Math.sin(st.spin) * 0.5 : Math.sin(t * 0.7) * 0.12) + st.facing;
       root.rotation.z = Math.sin(t * 1.3) * 0.04;
+      root.rotation.x = 0;
+      if (tn === 'jump') { const a = Math.sin(tp * Math.PI); root.position.y += a * 0.55; root.scale.y *= 1 + 0.12 * Math.sin(tp * Math.PI * 2); }
+      else if (tn === 'spin') root.rotation.y += (1 - Math.pow(1 - tp, 3)) * Math.PI * 2;
+      else if (tn === 'dance') { root.rotation.z += Math.sin(tp * Math.PI * 8) * 0.22; root.position.y += Math.abs(Math.sin(tp * Math.PI * 8)) * 0.12; root.rotation.y += Math.sin(tp * Math.PI * 4) * 0.35; }
+      else if (tn === 'tickle') { root.rotation.z += Math.sin(tp * 60) * 0.12 * (1 - tp); root.position.y += Math.abs(Math.sin(tp * 30)) * 0.06; }
+      else if (tn === 'dizzy') { root.rotation.z += Math.sin(tp * Math.PI * 6) * 0.25 * (1 - tp); root.rotation.x = Math.cos(tp * Math.PI * 6) * 0.15 * (1 - tp); }
+      else if (tn === 'nod') root.rotation.x = Math.sin(tp * Math.PI * 4) * 0.18 * (1 - tp);
+      else if (tn === 'love') { root.position.y += Math.sin(tp * Math.PI * 3) * 0.05; root.rotation.z += Math.sin(tp * Math.PI * 2) * 0.1; }
 
+      const front = Math.cos(root.rotation.y) > 0.2; // de costas (giro, truques): esconde o rosto
+      for (const fp of faceParts) fp.visible = front;
+      clearMark.visible = front;
       // olhos seguem o alvo, piscam sozinhos e fecham dormindo
       st.look.lerp(st.lookT, Math.min(1, dt * 8));
       if (now > st.nextBlink) { st.blink = 1; st.nextBlink = now + 2200 + Math.random() * 3800; }
       st.blink = Math.max(0, st.blink - dt * 7);
       const lookUp = m === 'thinking' ? 0.6 : 0;
+      // rosto "de desenho": quando o corpo vira, o rosto escorrega de volta para o meio (não fica na beirada da cabeça)
+      const fl = faceLook.set(Math.max(-1.6, Math.min(1.6, st.look.x - Math.sin(root.rotation.y) * 2.8)), st.look.y);
       const open = m === 'sleep' ? 0.12 : m === 'listening' ? 1.25 : m === 'alert' ? 1.3 : 1;
       for (const e of eyes) {
-        const lx = st.look.x * 0.09 + e.userData.side * 0.165, ly = 0.24 + HD.fy + st.look.y * 0.06 + lookUp * 0.05;
+        const lx = fl.x * 0.09 + e.userData.side * 0.165, ly = 0.24 + HD.fy + st.look.y * 0.06 + lookUp * 0.05;
         const dz = HD.z(lx, ly);
         e.position.set(lx, ly, dz + EYE_Z);
         e.lookAt(lx * 3, ly * 2 + 0.1, 3);
@@ -364,14 +389,15 @@ const Nyx3D = (() => {
       // boca: sempre visível (antes só aparecia ao terminar uma tarefa ou falar); susto e escuta viram "O"
       const oMouth = m === 'alert' || m === 'error' || m === 'listening';
       faceMesh.visible = !oMouth; mouthO.visible = oMouth;
-      const mx = st.look.x * 0.06, my = 0.105 + HD.fy + st.look.y * 0.04, mz = HD.z(mx, my);
+      const mx = fl.x * 0.06, my = 0.105 + HD.fy + st.look.y * 0.04, mz = HD.z(mx, my);
       mouth.position.set(mx, my, mz + 0.012);
       mouth.lookAt(mx * 4, (my - HD.cy) * 4 + HD.cy, mz * 4 + 0.012); // virada para fora, seguindo a curva da cabeça
       const sleepy = m === 'sleep' ? 0.6 : 1;
       if (m === 'talking') faceMesh.scale.set(1, 0.7 + Math.abs(Math.sin(t * 12)) * 0.9, 1);
       else faceMesh.scale.set(m === 'done' ? 1.15 : sleepy, m === 'done' ? 1.2 : sleepy, 1);
-      for (const c of cheeks) { const cx = c.userData.side * 0.3 + st.look.x * 0.05, cy = 0.11 + HD.fy + st.look.y * 0.04, cz = HD.z(cx, cy); c.position.set(cx, cy, cz + 0.004); c.lookAt(cx * 4, (cy - HD.cy) * 4 + HD.cy, cz * 4); }
-      if (hat?.userData.anim) hat.userData.anim(t, m, st.look, lookUp);
+      if (nose) { const nx = fl.x * 0.06, ny = CY + 0.045; nose.position.set(nx, ny, HD.z(nx, ny) + 0.01); }
+      for (const c of cheeks) { const cx = c.userData.side * 0.3 + fl.x * 0.05, cy = 0.11 + HD.fy + st.look.y * 0.04, cz = HD.z(cx, cy); c.position.set(cx, cy, cz + 0.004); c.lookAt(cx * 4, (cy - HD.cy) * 4 + HD.cy, cz * 4); }
+      if (hat?.userData.anim) hat.userData.anim(t, m, fl, lookUp);
 
       // cor do corpo: alerta pulsa avermelhado
       if (m === 'alert' || m === 'error') bodyMat.emissive.setRGB(0.35 + 0.25 * Math.sin(t * 6), 0.02, 0.04);
@@ -407,6 +433,8 @@ const Nyx3D = (() => {
       look(x, y) { st.lookT.set(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))); },
       face(a) { st.facingT = a; },
       bump(k = 1) { st.bumpV += 3.2 * k; },
+      trick(name, ms = { jump: 700, spin: 900, dance: 4000, wave: 2200, tickle: 900, dizzy: 1800, nod: 900, love: 2400 }[name] || 1000) { st.trick = { name, ms, t0: performance.now() }; },
+      get busy() { return !!st.trick; },
       level(v) { st.level = Math.max(0, Math.min(1, v)); },
       setAccent(c) { if (c === accent) return; accent = c; scene.environment?.dispose(); scene.environment = makeEnv(renderer, c); ringMat.color.set(c); glowMat.color.set(c); glowMat.emissive.set(c); },
       setTint(c) { bodyMat.color.set(c); },

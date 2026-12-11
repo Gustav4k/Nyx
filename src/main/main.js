@@ -1,7 +1,8 @@
 // Nyx — processo principal: janelas (painel, ilha dinâmica, mascote), bandeja, atalhos, IA/Claude Code e cuidado do PC.
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, globalShortcut, shell, Notification, dialog, session } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, globalShortcut, shell, Notification, dialog, session, clipboard } = require('electron');
 const path = require('path'), fs = require('fs'), os = require('os'), net = require('net');
 const store = require('./store'), sys = require('./system'), ai = require('./ai'), cc = require('./claude');
+const quick = require('./quick'), NyxJokes = require('../ui/jokes.js');
 const logins = require('./logins');
 const weather = require('./weather'), updater = require('./updater'), voice = require('./voice'), sense = require('./sense'), tts = require('./tts');
 
@@ -299,6 +300,16 @@ async function chatSend({ chat, text, via, files }) {
   if (!text) return;
   if (chat === 'cowork') return coworkSend(text, files, via);
   if (running[chat]) throw new Error('Espere a resposta anterior terminar (ou toque em parar).');
+  if (chat === 'nyx' && !files.length) { // comando rápido: responde na hora, sem IA
+    const qr = runQuick(text);
+    if (qr) {
+      const id = Date.now().toString(36), at = Date.now();
+      pushMsg(chat, { role: 'user', text, at, via }); send('chat', { chat, type: 'user', id, text, via, files: [] });
+      const reply = { role: 'assistant', text: L(qr), at, tools: [], via, id, model: 'Nyx' };
+      send('chat', { chat, type: 'start', id, via }); pushMsg(chat, reply); send('chat', { chat, type: 'done', id, msg: reply, via });
+      return { id };
+    }
+  }
   const task = chat === 'nyx' && (files.length > 0 || isTask(text));
   const imgKey = store.secret('openai') || store.secret('gemini');
   const directImg = task && !files.length && imgKey && isImageOnly(text);
@@ -454,7 +465,26 @@ async function checkCcProxy() {
 }
 
 // Comandos rápidos (voz/ilha) que não precisam de IA
+// comandos rápidos (src/main/quick.js): timer, alarme, lembrete, nota, tarefa, contas e conversões, sem IA
+function runQuick(text) {
+  if (/^(?:(?:me )?conta(?:r)?|fala|diz|tell me|tell)?\s*(?:uma |a )?(?:outra )?(?:piada|joke)s?(?:\s+(?:por favor|pra mim|para mim|please))?[?!.]*$/i.test(text.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) { send('mascotJoke'); return NyxJokes.next(S().lang); }
+  const q = quick.parse(text); if (!q) return null;
+  const t = store.get().tools, lang = S().lang, uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const hm = ms => new Date(ms).toLocaleTimeString(lang === 'pt' ? 'pt-BR' : lang, { hour: '2-digit', minute: '2-digit' });
+  const dur = sec => sec >= 3600 ? quick.fmt(sec / 3600, lang) + ' h' : sec >= 60 ? quick.fmt(sec / 60, lang) + ' min' : sec + ' s';
+  let r;
+  if (q.kind === 'timer') { if (q.secs < 1 || q.secs > 36000) return null; t.timer = { endsAt: Date.now() + q.secs * 1000, label: q.label || '' }; r = tr('Timer de {} ligado.', lang).replace('{}', dur(q.secs)); }
+  else if (q.kind === 'alarm') { if (t.alarms.length >= 50) return L('Você já tem 50 alarmes. Apague algum em Recursos.'); t.alarms.push({ id: uid(), time: q.time, days: [], label: q.label, on: true, last: '' }); r = tr('Alarme criado para {}.', lang).replace('{}', q.time); }
+  else if (q.kind === 'reminder') { t.reminders.push({ id: uid(), at: q.at, text: q.text, done: false }); r = tr('Vou te lembrar às {}.', lang).replace('{}', hm(q.at)); }
+  else if (q.kind === 'note') { t.notes = (t.notes ? t.notes.replace(/\s+$/, '') + '\n' : '') + q.text; t.notes = t.notes.slice(-20000); r = L('Anotado nas suas notas.'); }
+  else if (q.kind === 'todo') { if (t.todos.length >= 300) return null; t.todos.push({ id: uid(), text: q.text, done: false }); r = L('Tarefa adicionada.'); }
+  else if (q.kind === 'calc') return q.expr + ' = ' + quick.fmt(q.result, lang);
+  else if (q.kind === 'convert') return quick.fmt(q.value, lang) + ' ' + q.from + ' = ' + quick.fmt(q.result, lang, 2) + ' ' + q.to;
+  store.save(); send('tools', t);
+  return r;
+}
 function intent(text) {
+  const qr = runQuick(text); if (qr) return qr;
   const t = text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const music = live.media?.title;
   if (/\b(pausa|pause|pausar|parar a musica|continua(r)? a musica|play)\b/.test(t) && music) { senses?.cmd('toggle'); return 'Feito.'; }
@@ -590,6 +620,53 @@ function ccUsesKey() {
   try { const e = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json'), 'utf8')).env || {}; return !!(e.ANTHROPIC_AUTH_TOKEN || e.ANTHROPIC_API_KEY || e.ANTHROPIC_BASE_URL); } catch { return false; }
 }
 const DESKTOPS = () => [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')];
+// ---------- dicas do mascote (o que está para acontecer no seu dia) ----------
+function mascotTip() {
+  const t = store.get().tools, now = new Date(), lang = S().lang, out = [];
+  const hm = ms => new Date(ms).toLocaleTimeString(lang === 'pt' ? 'pt-BR' : lang, { hour: '2-digit', minute: '2-digit' });
+  const rem = t.reminders.filter(r => !r.done && r.at > Date.now() && r.at - Date.now() < 3600e3).sort((a, b) => a.at - b.at)[0];
+  if (rem) out.push(tr('Daqui a {} min: {}', lang).replace('{}', Math.max(1, Math.round((rem.at - Date.now()) / 60000))).replace('{}', rem.text));
+  const open = t.todos.filter(x => !x.done).length;
+  if (open) out.push(tr('Você tem {} tarefa(s) aberta(s). Bora riscar uma?', lang).replace('{}', open));
+  const nowHM = now.getHours() * 60 + now.getMinutes();
+  const al = t.alarms.filter(a => a.on && (!a.days.length || a.days.includes(now.getDay()))).map(a => { const [h, m] = a.time.split(':').map(Number); return { a, d: h * 60 + m - nowHM }; }).filter(x => x.d > 0 && x.d < 12 * 60).sort((x, y) => x.d - y.d)[0];
+  if (al) out.push(tr('Seu alarme está marcado para {}.', lang).replace('{}', al.a.time));
+  const w = live.weather;
+  const rain = w?.daily?.precipitation_probability_max?.[0];
+  if (rain >= 60 && now.getHours() < 18) out.push(tr('Chance de chuva hoje: {}%. Leve guarda-chuva!', lang).replace('{}', rain));
+  if (w?.current?.temperature_2m >= 31) out.push(L('Tá quente hoje! Lembre de beber água.'));
+  if ((live.stats?.cpu || 0) > 85) out.push(L('O PC está trabalhando pesado agora. Quer que eu veja o que está pesando?'));
+  const hr = now.getHours();
+  if (hr === 12 || hr === 13) out.push(L('Já almoçou? Uma pausa faz bem.'));
+  if (hr >= 23 || hr < 2) out.push(L('Já está tarde. Que tal descansar um pouco?'));
+  if (t.timer) out.push(tr('Seu timer termina às {}.', lang).replace('{}', hm(t.timer.endsAt)));
+  return out.length ? out[Math.floor(Math.random() * out.length)] : null;
+}
+
+// ---------- histórico da área de transferência (opcional, cifrado) e pausas saudáveis ----------
+let lastClip = null, activeMin = 0;
+const looksSecret = x => !/\s/.test(x) && x.length >= 8 && x.length <= 128 && /[a-z]/.test(x) && /[A-Z0-9]/.test(x) && /[^a-zA-Z]/.test(x) && !/^https?:/i.test(x); // parece senha/chave: não guarda
+setInterval(() => {
+  try {
+    if (!store.get() || !S().extras.clipboard) { lastClip = null; return; }
+    const x = clipboard.readText(); if (lastClip === null) { lastClip = x; return; } // não pega o que já estava copiado ao ligar
+    if (!x || x === lastClip) return; lastClip = x;
+    if (x.length > 5000 || looksSecret(x.trim())) return;
+    const c = store.get().tools; c.clips = [{ text: x, at: Date.now() }, ...(c.clips || []).filter(k => k.text !== x)].slice(0, 30);
+    store.save(); send('tools', c);
+  } catch {}
+}, 1500);
+setInterval(() => {
+  if (!store.get()) return;
+  if (live.idle > 5 * 60000) { activeMin = 0; return; } // longe do PC: isso já conta como pausa
+  if (live.idle < 2 * 60000) activeMin++;
+  if (S().extras.breaks && activeMin >= S().extras.breakMin) {
+    activeMin = 0;
+    const msg = L('Hora de uma pausa: levante, alongue e beba um copo de água.');
+    notify('Pausa', msg, 'tools'); send('mascotSay', msg);
+  }
+}, 60000);
+
 // ---------- Recursos: alarmes, lembretes e timer ----------
 const str = (v, n) => String(v ?? '').slice(0, n), arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [];
 function cleanTools(p) { // tudo o que a tela manda é conferido antes de ir para o cofre
@@ -729,6 +806,9 @@ const API = {
   'cowork:connectors': () => { showAccountConnectors(); return true; },
   reload: e => { const f = ['panel.html', 'island.html', 'mascot.html'].find(n => e.sender.getURL().endsWith('/' + n)); if (f) e.sender.loadFile(path.join(UI, f)); return true; },
   'tools:get': () => store.get().tools,
+  'mascot:tip': () => mascotTip(),
+  'clip:copy': (e, i) => { const c = store.get().tools.clips?.[i]; if (!c) throw new Error('item não encontrado'); lastClip = c.text; clipboard.writeText(c.text); return true; },
+  'clip:clear': () => { store.get().tools.clips = []; store.save(); send('tools', store.get().tools); return true; },
   'tools:save': (e, p) => { const t = store.get().tools; Object.assign(t, cleanTools(p)); store.save(); return t; },
   'tools:timer': (e, sec, label) => { sec = Math.round(+sec || 0); const t = store.get().tools; t.timer = sec > 0 && sec <= 36000 ? { endsAt: Date.now() + sec * 1000, label: String(label || '').slice(0, 40) } : null; store.save(); return t.timer; },
   'ring:stop': (e, snooze) => { send('ring', null); if (snooze && lastRing) snoozes.push({ at: Date.now() + 300e3, ...lastRing }); lastRing = null; },

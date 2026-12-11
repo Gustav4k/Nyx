@@ -7,7 +7,8 @@ const DEFAULTS = {
   settings: {
     theme: { accent: '#4c8dff', base: 'midnight', glass: true, radius: 18, font: 'segoe', scale: 1, motion: 1, particles: true, blur: true },
     island: { enabled: true, hideFullscreen: true, clock24: true, seconds: false, weather: true, music: true, stats: true, y: 8, width: 1, pos: 'top' },
-    mascot: { enabled: true, color: '#f4f6ff', size: 1, talk: true, wander: true, followMouse: true, sleepAtNight: true, tts: false, name: 'Nyx', kind: 'ghost', face: 'smile', eyes: 'round', hat: 'none', blush: false, texture: 'matte' },
+    mascot: { enabled: true, color: '#f4f6ff', size: 1, talk: true, wander: true, followMouse: true, sleepAtNight: true, tts: false, name: 'Nyx', kind: 'ghost', face: 'smile', eyes: 'round', hat: 'none', blush: false, texture: 'matte', tricks: true },
+    extras: { clipboard: false, breaks: false, breakMin: 45 },
     weather: { city: 'Brasília', lat: -15.7797, lon: -47.9297, unit: 'C' },
     ai: { provider: 'claude-code', model: '', effort: 'medium', persona: '', ccModel: 'haiku', customUrl: '', turbo: '' }, // turbo: serviço rápido para a conversa do dia a dia (o Claude Code fica com as tarefas)
     claude: { permissionMode: 'auto', cwd: '', model: '', keepSession: true },
@@ -27,7 +28,7 @@ const DEFAULTS = {
   history: { disk: [], scans: [] },
   connectors: { list: [], at: 0 },
   skills: { list: [], at: 0 },
-  tools: { alarms: [], reminders: [], notes: '', todos: [], timer: null }, // aba Recursos (fica no cofre cifrado)
+  tools: { alarms: [], reminders: [], notes: '', todos: [], timer: null, clips: [] }, // aba Recursos (fica no cofre cifrado)
   logins: [], // { id, name, match, user, pass? } — senha só existe aqui, no cofre cifrado; a tela nunca recebe a senha
   loginsNever: [], // sites/apps em que não perguntar de novo
   threatSeen: '', // última detecção do antivírus já tratada // skills do Claude Code: { name, desc }
@@ -55,7 +56,7 @@ const ENUMS = {
   'voice.ttsVoice': ['faber', 'cadu', 'jeff', 'ryan', 'davefx', 'tom', 'thorsten', 'paola'],
   'weather.unit': ['C', 'F'],
 };
-const RANGES = { 'theme.radius': [4, 32], 'theme.scale': [0.85, 1.25], 'theme.motion': [0, 2], 'island.y': [0, 60], 'island.width': [0.8, 1.4], 'mascot.size': [0.6, 1.8], 'voice.ttsRate': [0.7, 1.4], 'weather.lat': [-90, 90], 'weather.lon': [-180, 180] };
+const RANGES = { 'theme.radius': [4, 32], 'theme.scale': [0.85, 1.25], 'theme.motion': [0, 2], 'island.y': [0, 60], 'island.width': [0.8, 1.4], 'mascot.size': [0.6, 1.8], 'voice.ttsRate': [0.7, 1.4], 'extras.breakMin': [15, 120], 'weather.lat': [-90, 90], 'weather.lon': [-180, 180] };
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 let data = null, timer = null, canEncrypt = false;

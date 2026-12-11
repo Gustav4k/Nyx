@@ -72,7 +72,7 @@ function startTilt() {
 // ---------- navegação ----------
 const ROUTES = [['home', 'Início', 'home'], ['chat', 'Conversar', 'chat'], ['security', 'Segurança', 'shield'], ['space', 'Espaço', 'disk'], ['perf', 'Desempenho', 'bolt'], ['tools', 'Recursos', 'grid'], ['connectors', 'Conectores', 'plug'], ['settings', 'Ajustes', 'gear']];
 const VIEWS = {
-  tools(v) { NyxTools.render(v, { platform: 'pc', load: () => nyx.call('tools:get'), save: p => nyx.call('tools:save', p), timer: (s, l) => nyx.call('tools:timer', s, l), timerStop: () => nyx.call('tools:timer', 0) }); },
+  tools(v) { NyxTools.render(v, { platform: 'pc', load: () => nyx.call('tools:get'), save: p => nyx.call('tools:save', p), timer: (s, l) => nyx.call('tools:timer', s, l), timerStop: () => nyx.call('tools:timer', 0), pc: { get: k => get(k), set: (k, v) => set(k, v), clipCopy: i => nyx.call('clip:copy', i), clipClear: () => nyx.call('clip:clear') } }); },
 };
 function buildMenu() {
   for (const [id, label, ic] of ROUTES) $('#menu').append(h('button', { 'data-r': id, onclick: () => go(id), html: icon(ic, 19) + `<span>${label}</span><i class="badge"></i>` }));
@@ -129,15 +129,34 @@ VIEWS.home = v => {
     h('button', { class: 'btn sm', html: icon('chat', 14) + 'Pedir mais à IA', onclick: () => askChat('Analise o estado do meu PC e me dê 5 ideias práticas e criativas para deixá-lo mais rápido, seguro e organizado. Seja específico ao meu caso.') })),
   h('div', { class: 'list', id: 'hideas' }));
   const music = h('div', { class: 'card s4 tilt', id: 'hmusic' });
-  g.append(hero, score, live, disks, wx, ideas, music);
+  const day = h('div', { class: 'card s12 tilt', id: 'hday' });
+  g.append(hero, score, day, live, disks, wx, ideas, music);
   v.append(g);
   const n3 = Nyx3D.create($('#hero3d'), { extras: true, accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
   ST.view3d.push(n3); ST.hero = n3;
   hero.addEventListener('mousemove', e => { const r = hero.getBoundingClientRect(); n3.look((e.clientX - r.right + 150) / 300, -(e.clientY - r.top - r.height / 2) / 200); });
   hero.addEventListener('mouseleave', () => n3.look(0, 0));
   stage.addEventListener('click', () => { n3.bump(1); n3.setMood('done'); setTimeout(() => n3.setMood(ST.agent?.state === 'idle' ? 'idle' : n3.mood), 1600); });
-  paintScore(); paintDisks(); paintWx(); paintIdeas(); paintMusic(); sparkLoop();
+  paintScore(); paintDisks(); paintWx(); paintIdeas(); paintMusic(); paintDay(); sparkLoop();
 };
+// "Seu dia": o que está marcado nos Recursos (alarme, lembretes, tarefas, timer), com atalho para lá
+async function paintDay() {
+  const el = $('#hday'); if (!el) return;
+  const t = await nyx.call('tools:get'), now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+  const hm = ms => new Date(ms).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' });
+  const al = t.alarms.filter(a => a.on).map(a => { const [hh, mm] = a.time.split(':').map(Number); let d = hh * 60 + mm - nowM, k = 0;
+    while (k < 8 && (d <= 0 || (a.days.length && !a.days.includes((now.getDay() + Math.floor((nowM + d) / 1440)) % 7)))) { d += 1440; k++; } return { a, d }; }).filter(x => x.d > 0 && x.d < 8 * 1440).sort((x, y) => x.d - y.d)[0];
+  const endOfDay = new Date(now); endOfDay.setHours(23, 59, 59, 999);
+  const rems = t.reminders.filter(r => !r.done && r.at > Date.now() && r.at <= endOfDay.getTime()).sort((a, b) => a.at - b.at);
+  const open = t.todos.filter(x => !x.done);
+  const chip = (ic, label, value, sub) => h('button', { class: 'daychip', onclick: () => go('tools') }, h('span', { class: 'di', html: icon(ic, 18) }), h('div', { style: { minWidth: 0 } }, h('span', { class: 'muted' }, label), h('b', { class: 'ell' }, value), sub ? h('span', { class: 'muted ell' }, sub) : null));
+  el.replaceChildren(h('h3', {}, h('span', { html: icon('clock', 15) }), 'Seu dia', h('span', { class: 'grow' }), h('button', { class: 'btn sm ghost', onclick: () => go('tools') }, 'Abrir Recursos')),
+    h('div', { class: 'daygrid' },
+      chip('clock', 'Próximo alarme', al ? al.a.time : '—', al ? (al.a.label || (al.d < 1440 ? 'Hoje' : 'Amanhã')) : 'Nenhum ligado'),
+      chip('bell', 'Lembretes hoje', String(rems.length), rems[0] ? hm(rems[0].at) + ' · ' + rems[0].text : 'Nada pendente'),
+      chip('check', 'Tarefas abertas', String(open.length), open[0]?.text || 'Tudo feito!'),
+      chip('timer', 'Timer', t.timer ? hm(t.timer.endsAt) : '—', t.timer ? (t.timer.label || 'Termina') : 'Parado')));
+}
 function summary() {
   const t = ST.live.tips || [], bad = t.filter(x => x.level === 'bad').length, warn = t.filter(x => x.level === 'warn').length;
   if (!ST.live.sec && !ST.live.perf) return 'Estou dando uma olhada geral no seu PC. Enquanto isso, pode me perguntar qualquer coisa.';
@@ -949,7 +968,8 @@ const SET_VIEWS = {
       opt('Bochechas rosadas', null, sw('mascot.blush')),
       opt('Cor', 'A cor do corpo (na textura Ouro, o dourado vem da própria textura).', colorPick('mascot.color', ['#d8e6ff', '#ffffff', '#9fc0ff', '#7aa7ff', '#c9b8ff', '#ffd9a8', '#b8ffe0', '#ffb3c1']), true),
       opt('Tamanho', null, range('mascot.size', 0.6, 1.8, 0.05, v => Math.round(v * 100) + '%')),
-      opt('Balões de fala', 'Dicas, avisos e respostas em balões.', sw('mascot.talk')),
+      opt('Balões de fala', 'Dicas do seu dia (alarme, lembretes, tarefas, clima), avisos e respostas em balões.', sw('mascot.talk')),
+      opt('Truques e brincadeiras', 'Pula, gira, acena e dança com música. Passe o mouse de um lado para o outro em cima dele para fazer carinho, use a rodinha para cócegas e arremesse arrastando rápido.', sw('mascot.tricks')),
       opt('Falar em voz alta', 'Lê as respostas em voz alta (escolha a voz em Ajustes → Voz).', sw('mascot.tts')),
       opt('Passear pela tela', null, sw('mascot.wander')), opt('Olhar para o mouse', null, sw('mascot.followMouse')), opt('Dormir de madrugada', 'Também cochila quando você fica longe do PC.', sw('mascot.sleepAtNight')));
   },
@@ -1228,4 +1248,10 @@ nyx.on('ring', async r => {
   Ringer.start();
   const v = await modal({ title: r.title, ic: 'clock', body: r.body || '', dismiss: false, buttons: [{ label: 'Soneca 5 min', value: 'snooze' }, { label: 'Parar', value: 'stop', kind: 'pri' }] });
   Ringer.stop(); nyx.call('ring:stop', v === 'snooze');
+});
+
+// algo mudou nos Recursos fora desta tela (comando rápido, alarme tocou, texto copiado): redesenha se ninguém estiver digitando
+nyx.on('tools', () => {
+  if (ST.route === 'tools' && !$('#view').contains(document.activeElement)) VIEWS.tools($('#view'));
+  if (ST.route === 'home') paintDay?.();
 });

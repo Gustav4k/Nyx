@@ -106,6 +106,25 @@ const NyxTools = (() => {
     grid.append(card('Gerador de senhas', 'lock', out, h('div', { class: 'row wrap' }, h('span', { class: 'muted' }, 'Tamanho'), len, lenTxt, h('span', { class: 'muted' }, 'Símbolos'), symB),
       h('div', { class: 'row' }, h('button', { class: 'btn', html: icon('refresh', 14) + 'Gerar outra', onclick: gen }), h('button', { class: 'btn pri', onclick: async () => { try { await navigator.clipboard.writeText(out.value); toast('Copiada', 'Cole onde precisar.'); } catch { out.select(); } } }, 'Copiar'))));
 
+    // ---- só no PC: histórico da área de transferência e pausas saudáveis ----
+    if (api.pc) {
+      const swc = (key, after) => { const b = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!api.pc.get(key)), 'aria-label': key }); b.onclick = async () => { const on = b.getAttribute('aria-checked') !== 'true'; await api.pc.set(key, on); b.setAttribute('aria-checked', String(on)); after?.(on); }; return b; };
+      const clipList = h('div', { class: 'list clips' });
+      const paintClips = () => clipList.replaceChildren(...((data.clips || []).length ? data.clips.map((c, i) => h('div', { class: 'item' },
+        h('span', { html: icon('clip', 15) }), h('div', { class: 't ell2', title: c.text.slice(0, 400), translate: 'no' }, c.text),
+        h('button', { class: 'btn sm', onclick: async () => { await api.pc.clipCopy(i); toast('Copiada', 'Cole onde precisar.'); } }, 'Copiar')))
+        : [h('div', { class: 'muted' }, api.pc.get('extras.clipboard') ? 'Copie um texto e ele aparece aqui.' : 'Desligado.')]));
+      paintClips();
+      grid.append(card('Área de transferência', 'clip',
+        h('div', { class: 'row' }, h('span', { class: 'muted', style: { flex: 1, fontSize: '12.5px' } }, 'Guarda os últimos 30 textos copiados, cifrados. Senhas e chaves são ignoradas.'), swc('extras.clipboard', paintClips)),
+        clipList, h('button', { class: 'btn sm ghost', onclick: async () => { await api.pc.clipClear(); data.clips = []; paintClips(); } }, 'Limpar histórico')));
+      const every = h('div', { class: 'seg' }, ...[30, 45, 60, 90].map(n => { const b = h('button', { class: api.pc.get('extras.breakMin') === n ? 'on' : '' }, n + ' min'); b.onclick = async () => { await api.pc.set('extras.breakMin', n); every.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); }; return b; }));
+      grid.append(card('Pausas saudáveis', 'bolt',
+        h('div', { class: 'row' }, h('span', { class: 'muted', style: { flex: 1, fontSize: '12.5px' } }, 'Depois de um tempo usando o PC sem parar, o Nyx e o mascote lembram você de levantar, alongar e beber água.'), swc('extras.breaks')),
+        h('div', { class: 'row wrap' }, h('span', { class: 'muted' }, 'Lembrar a cada'), every)));
+      grid.append(card('Comandos rápidos', 'spark', h('p', { class: 'muted', style: { margin: 0, fontSize: '12.5px', lineHeight: 1.5 } }, 'Escreva na ilha, no chat ou para o mascote e o Nyx faz na hora, sem esperar a IA:'),
+        h('div', { class: 'list cmds', translate: 'no' }, ...['timer 10 min', 'alarme 7:30', 'me lembre em 20 min de beber água', 'lembrete 15h reunião', 'nota comprar pão', 'tarefa pagar a conta', '= 15*3+2', '15% de 80', '10 km em milhas', '30 c para f'].map(c => h('code', {}, c)))));
+    }
     root.replaceChildren(grid);
   }
   return { render, hms };

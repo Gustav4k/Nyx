@@ -22,7 +22,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #ears.on { opacity: 1; animation: ear calc(1.2s / max(var(--motion, 1), .3)) infinite; }
 @keyframes ear { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--acc, #4c8dff) 70%, transparent); } to { box-shadow: 0 0 0 26px transparent; } }
 
-#bubble { position: absolute; left: 0; top: 0; width: max-content; max-width: 320px; min-width: 180px; padding: 12px 14px; border-radius: 18px;
+#bubble { position: absolute; z-index: 5; left: 0; top: 0; width: max-content; max-width: 320px; min-width: 180px; padding: 12px 14px; border-radius: 18px;
   background: rgba(9, 14, 30, .9); border: 1px solid rgba(140, 170, 255, .2); box-shadow: 0 18px 50px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .06);
   backdrop-filter: blur(18px) saturate(1.4); opacity: 0; transform: scale(.85) translateY(8px); transform-origin: var(--ox, 100%) var(--oy, 100%);
   transition: opacity calc(.22s * var(--motion, 1)) ease, transform calc(.42s * var(--motion, 1)) linear(0, .35 12%, .82 28%, 1.04 45%, 1.02 60%, 1); pointer-events: none; will-change: transform, opacity; }
@@ -33,8 +33,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 #btext pre { white-space: pre-wrap; background: rgba(255, 255, 255, .06); border-radius: 8px; padding: 6px 8px; margin: 6px 0; }
 #btext ul, #btext ol { margin: 4px 0; padding-left: 18px; }
 #btext .act { margin: 6px 6px 0 0; }
-.act, #bfoot button { font: inherit; font-size: 12.5px; color: #fff; background: color-mix(in srgb, var(--acc, #4c8dff) 30%, transparent); border: 1px solid color-mix(in srgb, var(--acc, #4c8dff) 60%, transparent); border-radius: 999px; padding: 4px 11px; cursor: pointer; transition: transform .15s, background .2s; }
-.act:hover, #bfoot button:hover { background: color-mix(in srgb, var(--acc, #4c8dff) 55%, transparent); transform: translateY(-1px); }
+.act, #bfoot button, #bfun button { font: inherit; font-size: 12.5px; color: #fff; background: color-mix(in srgb, var(--acc, #4c8dff) 30%, transparent); border: 1px solid color-mix(in srgb, var(--acc, #4c8dff) 60%, transparent); border-radius: 999px; padding: 4px 11px; cursor: pointer; transition: transform .15s, background .2s; }
+.act:hover, #bfoot button:hover, #bfun button:hover { background: color-mix(in srgb, var(--acc, #4c8dff) 55%, transparent); transform: translateY(-1px); }
 #bform { display: none; gap: 6px; margin-top: 8px; align-items: center; }
 #bubble.ask #bform { display: flex; }
 #binput { flex: 1; min-width: 0; font: inherit; color: #fff; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .12); border-radius: 12px; padding: 7px 10px; outline: none; transition: border-color .2s, box-shadow .2s; }
@@ -48,3 +48,16 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 .typing::after { content: '▍'; animation: blink 1s steps(2) infinite; color: var(--acc, #4c8dff); }
 @keyframes blink { 50% { opacity: 0; } }
 .still * { animation: none !important; transition: none !important; }
+
+/* brincadeiras no balão (só quando ele pergunta "em que posso ajudar?") */
+#bfun { display: none; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#bubble.ask #bfun { display: flex; }
+#bfun button { cursor: pointer; white-space: nowrap; }
+/* corações ao receber carinho */
+#hearts { position: absolute; inset: 0; pointer-events: none; }
+.heart { position: absolute; top: 30%; color: #ff6fa5; font-size: calc(22px * var(--ms, 1)); text-shadow: 0 2px 8px rgba(255, 80, 140, .5); animation: heartUp calc(1.6s * var(--motion, 1)) ease-out forwards; opacity: 0; }
+@keyframes heartUp { 0% { opacity: 0; transform: translateY(0) scale(.4); } 20% { opacity: 1; transform: translateY(-12px) scale(1.1); } 100% { opacity: 0; transform: translateY(-90px) scale(.8) rotate(12deg); } }
+
+.rps { display: flex; gap: 8px; margin-top: 8px; }
+.rps button { font-size: 22px; line-height: 1; padding: 8px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--acc, #4c8dff) 50%, transparent); background: color-mix(in srgb, var(--acc, #4c8dff) 22%, transparent); cursor: pointer; transition: transform .15s; }
+.rps button:hover { transform: translateY(-2px) scale(1.06); }

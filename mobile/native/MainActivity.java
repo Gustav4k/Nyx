@@ -6,7 +6,8 @@ import com.getcapacitor.BridgeActivity;
 public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
-        registerPlugin(VaultPlugin.class); // plugin próprio: precisa ser registrado antes do super
+        registerPlugin(VaultPlugin.class);
+        registerPlugin(DevicePlugin.class); // plugin próprio: precisa ser registrado antes do super
         super.onCreate(savedInstanceState);
     }
 }

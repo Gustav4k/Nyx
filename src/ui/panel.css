@@ -337,3 +337,16 @@ table.t tr { transition: background .2s; } table.t tbody tr:hover { background: 
 .rec .check[aria-checked="true"] { background: var(--acc); border-color: var(--acc); color: #fff; }
 .rec .item.done .t { text-decoration: line-through; color: var(--muted); }
 .rec input[type=range] { flex: 1 1 120px; accent-color: var(--acc); }
+.rec .clips { max-height: 260px; overflow: auto; }
+.rec .clips .t { font-weight: 400; font-size: 13px; }
+.rec .cmds { display: flex; flex-wrap: wrap; gap: 6px; }
+.rec .cmds code { padding: 4px 9px; border-radius: 8px; background: color-mix(in srgb, var(--surf2) 80%, transparent); border: 1px solid var(--line); font-size: 12.5px; }
+.ell2 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-width: 0; }
+/* Início → Seu dia */
+.daygrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 1180px) { .daygrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.daychip { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: color-mix(in srgb, var(--surf2) 45%, transparent); color: inherit; cursor: pointer; transition: background .2s, transform .2s var(--ease); min-width: 0; }
+.daychip:hover { background: color-mix(in srgb, var(--acc) 14%, var(--surf2)); transform: translateY(-2px); }
+.daychip .di { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 22%, transparent); color: var(--acc2); }
+.daychip span.muted { display: block; font-size: 12px; }
+.daychip b { display: block; font-size: 17px; }
