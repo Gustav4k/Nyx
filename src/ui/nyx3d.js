@@ -28,100 +28,44 @@ const Nyx3D = (() => {
     return tex;
   }
 
-  function ghostGeometry() {
-    const R = 0.55, H0 = 0.12, pts = [];
-    for (let i = 0; i <= 14; i++) { const a = (i / 14) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, R * Math.sin(a)), H0 + R * Math.cos(a))); }
-    for (let i = 1; i <= 12; i++) { const k = i / 12; pts.push(new T.Vector2(R * (1 + 0.1 * k * k), H0 - k * 1.02)); }
-    return new T.LatheGeometry(pts, 80);
+  // Corpo único de todos os mascotes, no formato do fantasminha de referência: cabeça redonda, corpo que alarga um pouco,
+  // barra com ondas macias embaixo e bracinhos dos lados. Cada mascote só acrescenta o que o identifica (orelhas, antenas…).
+  const R = 0.55, CY = 0.12, HEM = -0.66;
+  // raio do corpo na altura y (o rosto fica na esfera da cabeça; abaixo dela o corpo alarga até ~0.62)
+  const bodyR = y => y >= CY ? Math.sqrt(Math.max(0, R * R - (y - CY) ** 2)) : R + 0.07 * Math.sin(Math.min(1, (CY - y) / (CY - HEM)) * Math.PI / 2);
+  function ghostBody() {
+    const pts = [];
+    for (let i = 0; i <= 18; i++) { const a = (i / 18) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, R * Math.sin(a)), CY + R * Math.cos(a))); }
+    for (let i = 1; i <= 14; i++) { const y = CY - (i / 14) * (CY - HEM); pts.push(new T.Vector2(bodyR(y), y)); }
+    // base fechada e levemente côncava, com a borda arredondada
+    for (let i = 1; i <= 8; i++) { const a = (i / 8) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, bodyR(HEM) - 0.08 * Math.sin(a) - (i === 8 ? bodyR(HEM) - 0.0001 - 0.08 : 0) * 0), HEM - 0.05 * Math.sin(a))); }
+    pts.push(new T.Vector2(0.3, HEM - 0.04), new T.Vector2(0.0001, HEM - 0.01));
+    return new T.LatheGeometry(pts, 96);
   }
-
-  // Outros corpos (mesma cabeça redonda na frente, para olhos e boca servirem a todos). parts: peças extras; anim: o que mexe por quadro.
-  // perfil da gota (lágrima): x = A·sen t·sen(t/2)^1.25, y = B·cos t + C, t de 0 (ponta) a π (fundo)
+  const sphere = (r, cy) => (x, y) => Math.sqrt(Math.max(0, r * r - x * x - (y - cy) * (y - cy)));
+  // z(x, y): onde fica a superfície da frente (olhos e boca encostam nela); fy desce o rosto; es aumenta os olhos; top: alto da cabeça
+  const head = (extra = {}) => ({ z: sphere(R, CY), fy: 0, es: 1, top: CY + R, cy: CY, ...extra });
+  // gotinha e água-viva mantêm o formato próprio (só a textura muda); os outros usam o corpo de fantasminha
   const DROP = (() => { const pts = []; for (let i = 0; i <= 96; i++) { const t = (i / 96) * Math.PI; pts.push([Math.max(0.0001, 0.86 * Math.sin(t) * Math.pow(Math.sin(t / 2), 1.25)), 0.88 * Math.cos(t) + 0.06]); } return pts; })();
   const dropR = y => { for (let i = 1; i < DROP.length; i++) { const [x0, y0] = DROP[i - 1], [x1, y1] = DROP[i]; if (y <= y0 && y >= y1) return x0 + (x1 - x0) * (y0 - y) / (y0 - y1 || 1); } return 0; };
-  const sphere = (r, cy) => (x, y) => Math.sqrt(Math.max(0, r * r - x * x - (y - cy) * (y - cy)));
-  // z(x, y): onde fica a superfície da frente (olhos e boca encostam nela); fy desce o rosto; es aumenta os olhos
-  // top: onde fica o alto da cabeça (acessórios); cx: centro da cabeça (para a normal da pele)
-  const head = (extra = {}) => ({ z: sphere(0.55, 0.12), fy: 0, es: 1, top: 0.67, cy: 0.12, ...extra });
-  const HEADS = { ghost: head(), robot: head(), cat: head(), bunny: head(), bear: head({ es: 0.95, z: sphere(0.57, 0.12) }), alien: head({ es: 1.35, fy: -0.03, z: sphere(0.55, 0.14), cy: 0.14, top: 0.69 }), // mesma medida do corpo: senão o rosto fica dentro da pele
+  const HEADS = { ghost: head(), robot: head(), cat: head(), bunny: head(), bear: head({ es: 0.95 }), alien: head({ es: 1.3, fy: -0.02 }),
     blob: { z: (x, y) => Math.sqrt(Math.max(0, dropR(y) ** 2 - x * x)), fy: -0.2, es: 1.18, top: 0.9, cy: -0.25 },
     jelly: { z: sphere(0.62, -0.05), fy: -0.12, es: 1.05, top: 0.57, cy: -0.05 } };
-  // corpo arredondado embaixo (gato, coelho, urso, alienígena)
-  function roundBody(R = 0.55, H0 = 0.12, flare = 0.14) {
-    const pts = [];
-    for (let i = 0; i <= 14; i++) { const a = (i / 14) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, R * Math.sin(a)), H0 + R * Math.cos(a))); }
-    for (let i = 1; i <= 18; i++) { const a = (i / 18) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, R * (1 + flare * Math.sin(2 * a)) * Math.pow(Math.cos(a), 0.55)), H0 - 0.95 * Math.sin(a))); }
-    return new T.LatheGeometry(pts, 80);
-  }
   function bodyFor(kind, mat, glow) {
     const parts = [], anim = [];
-    let geo;
-    if (kind === 'robot') {
-      geo = new T.CapsuleGeometry(0.55, 0.42, 16, 64); geo.translate(0, -0.09, 0);
-      const stem = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.24, 12), mat); stem.position.set(0, 0.76, 0); parts.push(stem);
-      const tip = new T.Mesh(new T.SphereGeometry(0.065, 24, 16), glow); tip.position.set(0, 0.9, 0); parts.push(tip);
-      anim.push((t, m) => { const k = m === 'working' || m === 'thinking' ? 9 : 2.5; tip.scale.setScalar(1 + 0.18 * Math.sin(t * k)); });
-      for (const sd of [-1, 1]) { const ear = new T.Mesh(new T.CylinderGeometry(0.12, 0.12, 0.1, 40), mat); ear.rotation.z = Math.PI / 2; ear.position.set(sd * 0.57, 0.14, 0); parts.push(ear); }
-      const chest = new T.Mesh(new T.TorusGeometry(0.11, 0.02, 12, 48), glow); chest.position.set(0, -0.26, 0.548); parts.push(chest);
-      anim.push(t => { chest.rotation.z = t * 1.5; });
-      return { geo, parts, anim, eyeGlow: true };
+    if (kind === 'blob') { // gota original: a ponta balança como água; brilho de desenho e bochechas
+      const shineMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
+      const onFace = (x, y, lift) => new T.Vector3(x, y, HEADS.blob.z(x, y) + lift);
+      const shine = new T.Mesh(new T.SphereGeometry(1, 20, 12), shineMat); shine.scale.set(0.045, 0.12, 0.012);
+      shine.position.copy(onFace(-0.2, 0.36, 0.01)); shine.rotation.set(-0.45, -0.35, -0.55); parts.push(shine);
+      const dot = new T.Mesh(new T.SphereGeometry(1, 14, 10), shineMat); dot.scale.set(0.028, 0.028, 0.01);
+      dot.position.copy(onFace(-0.25, 0.17, 0.01)); dot.rotation.set(-0.2, -0.4, 0); parts.push(dot);
+      return { geo: new T.LatheGeometry(DROP.map(([x, y]) => new T.Vector2(x, y)), 96), parts, anim, wave: 'drop', blush: true };
     }
-    if (kind === 'cat') {
-      const R = 0.55, H0 = 0.12, pts = [];
-      for (let i = 0; i <= 14; i++) { const a = (i / 14) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, R * Math.sin(a)), H0 + R * Math.cos(a))); }
-      for (let i = 1; i <= 18; i++) { const a = (i / 18) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, R * (1 + 0.14 * Math.sin(2 * a)) * Math.pow(Math.cos(a), 0.55)), H0 - 0.95 * Math.sin(a))); }
-      geo = new T.LatheGeometry(pts, 80);
-      for (const sd of [-1, 1]) {
-        const ear = new T.Mesh(new T.ConeGeometry(0.17, 0.36, 40), mat); ear.position.set(sd * 0.3, 0.64, -0.02); ear.rotation.z = -sd * 0.4; parts.push(ear);
-        const inner = new T.Mesh(new T.ConeGeometry(0.085, 0.2, 24), glow); inner.position.set(sd * 0.31, 0.63, 0.085); inner.rotation.set(-0.25, 0, -sd * 0.4); parts.push(inner);
-        for (const j of [0, 1]) { const w = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 0.3, 6), glow); w.rotation.z = Math.PI / 2 + sd * (j ? -0.16 : 0.1); w.position.set(sd * 0.4, 0.07 - j * 0.05, 0.43); parts.push(w); }
-      }
-      const curve = new T.CatmullRomCurve3([new T.Vector3(0, -0.55, -0.4), new T.Vector3(0.3, -0.72, -0.66), new T.Vector3(0.55, -0.4, -0.75), new T.Vector3(0.48, 0.02, -0.7)]);
-      const tail = new T.Group(), tm = new T.Mesh(new T.TubeGeometry(curve, 48, 0.055, 14), mat); tail.add(tm); parts.push(tail);
-      anim.push((t, m) => { tail.rotation.y = Math.sin(t * (m === 'working' ? 5 : 1.8)) * 0.35; });
-      return { geo, parts, anim };
-    }
-    if (kind === 'bunny') {
-      geo = roundBody(0.55, 0.12, 0.1);
-      const pink = new T.MeshBasicMaterial({ color: 0xffa6c9 });
-      const ears = [-1, 1].map(sd => {
-        const g = new T.Group(); g.position.set(sd * 0.2, 0.52, -0.04); g.rotation.z = -sd * 0.22;
-        const e = new T.Mesh(new T.CapsuleGeometry(0.1, 0.28, 12, 32), mat); e.position.y = 0.22; g.add(e);
-        const inner = new T.Mesh(new T.CapsuleGeometry(0.05, 0.2, 8, 24), pink); inner.position.set(0, 0.22, 0.07); inner.scale.z = 0.4; g.add(inner);
-        parts.push(g); return g;
-      });
-      const tail = new T.Mesh(new T.SphereGeometry(0.13, 24, 16), mat); tail.position.set(0, -0.62, -0.42); parts.push(tail);
-      anim.push((t, m) => { const k = m === 'working' ? 6 : m === 'sleep' ? 0.6 : 2; ears.forEach((g, i) => { g.rotation.x = -0.1 + Math.sin(t * k + i * 1.3) * (m === 'sleep' ? 0.04 : 0.12); }); });
-      return { geo, parts, anim };
-    }
-    if (kind === 'bear') {
-      geo = roundBody(0.57, 0.12, 0.16);
-      for (const sd of [-1, 1]) {
-        const ear = new T.Mesh(new T.SphereGeometry(0.17, 32, 20), mat); ear.position.set(sd * 0.4, 0.58, -0.05); ear.scale.z = 0.6; parts.push(ear);
-        const inner = new T.Mesh(new T.SphereGeometry(0.09, 24, 16), glow); inner.position.set(sd * 0.4, 0.57, 0.04); inner.scale.z = 0.35; parts.push(inner);
-      }
-      const nose = new T.Mesh(new T.SphereGeometry(1, 20, 14), new T.MeshPhysicalMaterial({ color: 0x0b0d14, roughness: 0.2, clearcoat: 1 }));
-      nose.scale.set(0.05, 0.035, 0.03); nose.position.set(0, 0.165, sphere(0.57, 0.12)(0, 0.165) + 0.008); parts.push(nose);
-      return { geo, parts, anim };
-    }
-    if (kind === 'alien') {
-      geo = roundBody(0.55, 0.14, 0.08);
-      const balls = [];
-      for (const sd of [-1, 1]) {
-        const curve = new T.CatmullRomCurve3([new T.Vector3(sd * 0.16, 0.6, 0), new T.Vector3(sd * 0.24, 0.76, 0.02), new T.Vector3(sd * 0.36, 0.88, 0.04)]);
-        parts.push(new T.Mesh(new T.TubeGeometry(curve, 20, 0.018, 8), mat));
-        const b = new T.Mesh(new T.SphereGeometry(0.07, 24, 16), glow); b.position.set(sd * 0.36, 0.9, 0.04); parts.push(b); balls.push(b);
-      }
-      anim.push((t, m) => { const k = m === 'working' || m === 'thinking' ? 8 : 2.2; balls.forEach((b, i) => b.scale.setScalar(1 + 0.22 * Math.sin(t * k + i * Math.PI))); });
-      return { geo, parts, anim };
-    }
-    if (kind === 'jelly') {
-      // água-viva: domo com borda ondulada e tentáculos que balançam
+    if (kind === 'jelly') { // água-viva original: domo com borda ondulada e tentáculos
       const pts = [];
       for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, 0.62 * Math.sin(a)), -0.05 + 0.62 * Math.cos(a))); }
       pts.push(new T.Vector2(0.66, -0.1), new T.Vector2(0.6, -0.16), new T.Vector2(0.45, -0.13), new T.Vector2(0.0001, -0.12));
-      geo = new T.LatheGeometry(pts, 96);
-      Object.assign(mat, { metalness: 0.35, roughness: 0.12, iridescence: 0.7, iridescenceIOR: 1.33, iridescenceThicknessRange: [150, 500], envMapIntensity: 1.8 });
       const tents = [];
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + 0.3, r = 0.34 + (i % 2) * 0.12, len = 0.55 + (i % 3) * 0.12;
@@ -130,26 +74,84 @@ const Nyx3D = (() => {
         g.add(new T.Mesh(new T.TubeGeometry(curve, 24, 0.022 - (i % 2) * 0.006, 8), i % 2 ? glow : mat)); parts.push(g); tents.push(g);
       }
       anim.push((t, m) => { const k = m === 'working' ? 4 : m === 'sleep' ? 0.8 : 1.8; tents.forEach((g, i) => { g.rotation.z = Math.sin(t * k + i) * 0.18; g.rotation.x = Math.cos(t * k * 0.8 + i * 0.7) * 0.14; }); });
-      return { geo, parts, anim };
+      return { geo: new T.LatheGeometry(pts, 96), parts, anim };
     }
-    if (kind === 'blob') {
-      geo = new T.LatheGeometry(DROP.map(([x, y]) => new T.Vector2(x, y)), 96);
-      // água: menos metal, reflexo furta-cor leve (sem transmission, que pesa na GPU)
-      Object.assign(mat, { metalness: 0.3, roughness: 0.14, iridescence: 0.55, iridescenceIOR: 1.33, iridescenceThicknessRange: [120, 420], envMapIntensity: 1.7 });
-      const onFace = (x, y, lift = 0.004) => new T.Vector3(x, y, HEADS.blob.z(x, y) + lift);
-      // brilho de desenho no alto à esquerda (acompanha a curva da gota)
-      const shineMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
-      const shine = new T.Mesh(new T.SphereGeometry(1, 20, 12), shineMat); shine.scale.set(0.045, 0.12, 0.012);
-      shine.position.copy(onFace(-0.2, 0.36, 0.01)); shine.rotation.set(-0.45, -0.35, -0.55); parts.push(shine);
-      const dot = new T.Mesh(new T.SphereGeometry(1, 14, 10), shineMat); dot.scale.set(0.028, 0.028, 0.01);
-      dot.position.copy(onFace(-0.25, 0.17, 0.01)); dot.rotation.set(-0.2, -0.4, 0); parts.push(dot);
-      // bochechas rosadas
-      const blush = new T.MeshBasicMaterial({ color: 0xff7aa8, transparent: true, opacity: 0.7, depthWrite: false });
-      for (const sd of [-1, 1]) { const c = new T.Mesh(new T.SphereGeometry(1, 20, 12), blush); c.scale.set(0.075, 0.042, 0.012); c.position.copy(onFace(sd * 0.3, -0.13, 0.006)); c.rotation.y = sd * 0.5; parts.push(c); }
-      return { geo, parts, anim, wave: 'drop' };
+    // bracinhos (como na imagem): cápsulas curtas saindo dos lados, que acenam quando ele fica feliz ou fala
+    const arms = [-1, 1].map(sd => {
+      const g = new T.Group(); g.position.set(sd * (bodyR(-0.18) - 0.04), -0.18, 0.06);
+      const a = new T.Mesh(new T.CapsuleGeometry(0.085, 0.14, 10, 24), mat); a.position.x = sd * 0.12; a.rotation.z = sd * (Math.PI / 2 - 0.45); g.add(a);
+      parts.push(g); return g;
+    });
+    anim.push((t, m) => arms.forEach((g, i) => {
+      const sd = i ? 1 : -1, wave = m === 'done' || m === 'talking' ? Math.sin(t * 9 + i) * 0.35 : m === 'working' ? Math.sin(t * 6 + i * 2) * 0.2 : Math.sin(t * 1.6 + i * 1.7) * 0.08;
+      g.rotation.z = sd * (wave + (m === 'sleep' ? -0.25 : 0));
+    }));
+    const geo = ghostBody();
+    const onBody = (y, lift = 0.004) => bodyR(y) + lift;
+    if (kind === 'robot') {
+      const stem = new T.Mesh(new T.CylinderGeometry(0.02, 0.02, 0.22, 12), mat); stem.position.set(0, CY + R + 0.08, 0); parts.push(stem);
+      const tip = new T.Mesh(new T.SphereGeometry(0.065, 24, 16), glow); tip.position.set(0, CY + R + 0.21, 0); parts.push(tip);
+      anim.push((t, m) => { const k = m === 'working' || m === 'thinking' ? 9 : 2.5; tip.scale.setScalar(1 + 0.18 * Math.sin(t * k)); });
+      for (const sd of [-1, 1]) { const ear = new T.Mesh(new T.CylinderGeometry(0.1, 0.1, 0.08, 40), mat); ear.rotation.z = Math.PI / 2; ear.position.set(sd * (R + 0.01), CY + 0.08, 0); parts.push(ear); }
+      const chest = new T.Mesh(new T.TorusGeometry(0.09, 0.018, 12, 48), glow); chest.position.set(0, -0.3, onBody(-0.3, 0.01)); parts.push(chest);
+      anim.push(t => { chest.rotation.z = t * 1.5; });
+      return { geo, parts, anim, eyeGlow: true, hem: true };
     }
-    return { geo: ghostGeometry(), parts, anim, wave: 'skirt' };
+    if (kind === 'cat') {
+      for (const sd of [-1, 1]) {
+        const ear = new T.Mesh(new T.ConeGeometry(0.16, 0.32, 40), mat); ear.position.set(sd * 0.3, CY + 0.5, -0.03); ear.rotation.z = -sd * 0.42; parts.push(ear);
+        const inner = new T.Mesh(new T.ConeGeometry(0.08, 0.18, 24), glow); inner.position.set(sd * 0.31, CY + 0.49, 0.07); inner.rotation.set(-0.25, 0, -sd * 0.42); parts.push(inner);
+        for (const j of [0, 1]) { const y = CY - 0.06 - j * 0.05, x = sd * 0.42; const w = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 0.26, 6), glow); w.rotation.z = Math.PI / 2 + sd * (j ? -0.16 : 0.1); w.position.set(x, y, sphere(R, CY)(x, y) + 0.02); parts.push(w); }
+      }
+      const curve = new T.CatmullRomCurve3([new T.Vector3(0, -0.5, -0.45), new T.Vector3(0.3, -0.66, -0.7), new T.Vector3(0.55, -0.36, -0.78), new T.Vector3(0.48, 0.02, -0.72)]);
+      const tail = new T.Group(); tail.add(new T.Mesh(new T.TubeGeometry(curve, 48, 0.05, 14), mat)); parts.push(tail);
+      anim.push((t, m) => { tail.rotation.y = Math.sin(t * (m === 'working' ? 5 : 1.8)) * 0.35; });
+      return { geo, parts, anim, hem: true };
+    }
+    if (kind === 'bunny') {
+      const pink = new T.MeshBasicMaterial({ color: 0xffa6c9 });
+      const ears = [-1, 1].map(sd => {
+        const g = new T.Group(); g.position.set(sd * 0.2, CY + 0.42, -0.05); g.rotation.z = -sd * 0.22;
+        const e = new T.Mesh(new T.CapsuleGeometry(0.1, 0.28, 12, 32), mat); e.position.y = 0.22; g.add(e);
+        const inner = new T.Mesh(new T.CapsuleGeometry(0.05, 0.2, 8, 24), pink); inner.position.set(0, 0.22, 0.07); inner.scale.z = 0.4; g.add(inner);
+        parts.push(g); return g;
+      });
+      const tail = new T.Mesh(new T.SphereGeometry(0.12, 24, 16), mat); tail.position.set(0, -0.5, -bodyR(-0.5) + 0.02); parts.push(tail);
+      anim.push((t, m) => { const k = m === 'working' ? 6 : m === 'sleep' ? 0.6 : 2; ears.forEach((g, i) => { g.rotation.x = -0.1 + Math.sin(t * k + i * 1.3) * (m === 'sleep' ? 0.04 : 0.12); }); });
+      return { geo, parts, anim, hem: true };
+    }
+    if (kind === 'bear') {
+      for (const sd of [-1, 1]) {
+        const ear = new T.Mesh(new T.SphereGeometry(0.16, 32, 20), mat); ear.position.set(sd * 0.38, CY + 0.44, -0.06); ear.scale.z = 0.6; parts.push(ear);
+        const inner = new T.Mesh(new T.SphereGeometry(0.085, 24, 16), glow); inner.position.set(sd * 0.38, CY + 0.43, 0.03); inner.scale.z = 0.35; parts.push(inner);
+      }
+      const nose = new T.Mesh(new T.SphereGeometry(1, 20, 14), new T.MeshPhysicalMaterial({ color: 0x0b0d14, roughness: 0.2, clearcoat: 1 }));
+      nose.scale.set(0.05, 0.035, 0.03); nose.position.set(0, CY + 0.045, sphere(R, CY)(0, CY + 0.045) + 0.01); parts.push(nose);
+      return { geo, parts, anim, hem: true };
+    }
+    if (kind === 'alien') {
+      const balls = [];
+      for (const sd of [-1, 1]) {
+        const curve = new T.CatmullRomCurve3([new T.Vector3(sd * 0.16, CY + 0.5, 0), new T.Vector3(sd * 0.24, CY + 0.66, 0.02), new T.Vector3(sd * 0.34, CY + 0.78, 0.04)]);
+        parts.push(new T.Mesh(new T.TubeGeometry(curve, 20, 0.018, 8), mat));
+        const b = new T.Mesh(new T.SphereGeometry(0.065, 24, 16), glow); b.position.set(sd * 0.34, CY + 0.8, 0.04); parts.push(b); balls.push(b);
+      }
+      anim.push((t, m) => { const k = m === 'working' || m === 'thinking' ? 8 : 2.2; balls.forEach((b, i) => b.scale.setScalar(1 + 0.22 * Math.sin(t * k + i * Math.PI))); });
+      return { geo, parts, anim, hem: true };
+    }
+    return { geo, parts, anim, hem: true };
   }
+  // texturas (Ajustes → Mascote → Textura): o mesmo corpo com outro material
+  const TEXTURES = {
+    matte: { metalness: 0, roughness: 0.85, clearcoat: 0, envMapIntensity: 1.05 },
+    chrome: { metalness: 1, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.35 },
+    plastic: { metalness: 0, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.2 },
+    pearl: { metalness: 0.25, roughness: 0.22, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, iridescenceThicknessRange: [200, 600], envMapIntensity: 1.4 },
+    glass: { metalness: 0, roughness: 0.04, clearcoat: 1, transparent: true, opacity: 0.55, envMapIntensity: 2.2 },
+    velvet: { metalness: 0, roughness: 1, clearcoat: 0, sheen: 1, sheenRoughness: 0.45, envMapIntensity: 0.9 },
+    holo: { metalness: 0.6, roughness: 0.12, clearcoat: 1, iridescence: 1, iridescenceIOR: 2.1, iridescenceThicknessRange: [100, 900], envMapIntensity: 1.6 },
+    gold: { metalness: 1, roughness: 0.18, clearcoat: 1, envMapIntensity: 1.4, tint: 0xffcf6a },
+  };
 
   const FACES = ['smile', 'grin', 'cat', 'calm', 'tongue', 'kawaii', 'wow'], EYES = ['round', 'happy', 'big', 'sleepy', 'star'];
   const HATS = ['crown', 'tophat', 'halo', 'headphones', 'bow', 'party', 'glasses', 'flower'];
@@ -181,12 +183,18 @@ const Nyx3D = (() => {
       for (const sd of [-1, 1]) { const w = new T.Mesh(new T.ConeGeometry(0.09, 0.16, 24), pinkM); w.rotation.z = sd * Math.PI / 2; w.position.set(0.2 + sd * 0.08, top - 0.02, 0.12); g.add(w); }
       const knot = new T.Mesh(new T.SphereGeometry(0.045, 16, 12), pinkM); knot.position.set(0.2, top - 0.02, 0.12); g.add(knot);
     } else if (name === 'party') {
-      const cone = new T.Mesh(new T.ConeGeometry(0.15, 0.3, 40), glow); cone.position.set(0.08, top + 0.11, 0); cone.rotation.z = -0.25; g.add(cone);
-      const pom = new T.Mesh(new T.SphereGeometry(0.05, 16, 12), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.6 })); pom.position.set(0.15, top + 0.26, 0); g.add(pom);
-      for (let i = 0; i < 3; i++) { const dot = new T.Mesh(new T.SphereGeometry(0.018, 10, 8), gold); dot.position.set(0.12 + (i - 1) * 0.02, top + 0.03 + i * 0.07, 0.1 - i * 0.03); g.add(dot); }
+      const cone = new T.Mesh(new T.ConeGeometry(0.15, 0.3, 40), glow); cone.position.set(0, top + 0.11, 0); cone.rotation.z = -0.08; g.add(cone); // no meio: não encosta em antenas nem orelhas
+      const pom = new T.Mesh(new T.SphereGeometry(0.05, 16, 12), new T.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.6 })); pom.position.set(0.012, top + 0.27, 0); g.add(pom);
+      for (let i = 0; i < 3; i++) { const dot = new T.Mesh(new T.SphereGeometry(0.018, 10, 8), gold); dot.position.set(0.01 * i, top + 0.03 + i * 0.07, 0.11 - i * 0.03); g.add(dot); }
     } else if (name === 'glasses') {
-      for (const sd of [-1, 1]) { const ring = new T.Mesh(new T.TorusGeometry(0.1, 0.014, 10, 40), dark); ring.position.set(sd * 0.165, ey, HD.z(sd * 0.165, ey) + 0.05); g.add(ring); }
-      const bridge = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 0.12, 8), dark); bridge.rotation.z = Math.PI / 2; bridge.position.set(0, ey + 0.02, HD.z(0, ey) + 0.05); g.add(bridge);
+      // os óculos acompanham os olhos a cada quadro (antes ficavam parados enquanto os olhos se mexiam)
+      const r = 0.125 * HD.es, rings = [-1, 1].map(sd => { const ring = new T.Mesh(new T.TorusGeometry(r, 0.014, 10, 48), dark); ring.userData.side = sd; g.add(ring); return ring; });
+      const bridge = new T.Mesh(new T.CylinderGeometry(0.01, 0.01, 1, 8), dark); bridge.rotation.z = Math.PI / 2; g.add(bridge);
+      g.userData.anim = (t, m, lk, lookUp) => {
+        const ly = ey + lk.y * 0.06 + lookUp * 0.05;
+        for (const ring of rings) { const lx = lk.x * 0.09 + ring.userData.side * 0.165, z = HD.z(lx, ly) + 0.06; ring.position.set(lx, ly, z); ring.lookAt(lx * 3, ly * 2 + 0.1, 3); }
+        const bx = lk.x * 0.09, gap = 0.33 - 2 * r; bridge.scale.y = Math.max(0.02, gap + 0.02); bridge.position.set(bx, ly + 0.03, HD.z(bx, ly) + 0.07);
+      };
     } else if (name === 'flower') {
       const c = new T.Vector3(-0.3, top - 0.06, 0.25);
       const center = new T.Mesh(new T.SphereGeometry(0.04, 16, 12), new T.MeshStandardMaterial({ color: 0xffd23f, emissive: 0x6a4a00 })); center.position.copy(c); g.add(center);
@@ -207,11 +215,19 @@ const Nyx3D = (() => {
     cam.position.set(0, 0.05, opt.extras ? 6.4 : 4.3); cam.lookAt(0, -0.12, 0);
 
     const root = new T.Group(); scene.add(root);
-    const bodyMat = new T.MeshPhysicalMaterial({ color: new T.Color(opt.tint || '#d8e6ff'), metalness: 1, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.35, side: T.DoubleSide });
+    const look = opt.look || {};
+    const tex = TEXTURES[look.texture] || TEXTURES.matte, { tint: texTint, ...texProps } = tex;
+    const bodyMat = new T.MeshPhysicalMaterial({ color: new T.Color(texTint ?? (opt.tint || '#d8e6ff')), side: T.DoubleSide, ...texProps });
     const kind = HEADS[opt.kind] ? opt.kind : 'ghost', HD = HEADS[kind];
     const glowMat = new T.MeshStandardMaterial({ color: new T.Color(accent), emissive: new T.Color(accent), emissiveIntensity: 1.4, roughness: 0.35 });
     const shape = bodyFor(kind, bodyMat, glowMat);
     const geo = shape.geo;
+    // barra em ondas macias (como na imagem de referência): 5 lobos arredondados embaixo
+    if (shape.hem) { const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y > HEM + 0.16) continue;
+        const k = Math.min(1, (HEM + 0.16 - y) / 0.2), lobe = 0.5 + 0.5 * Math.cos(Math.atan2(z, x) * 5), f = 1 + 0.035 * k * lobe;
+        p.setXYZ(i, x * f, y - 0.06 * k * lobe, z * f); }
+      geo.computeVertexNormals(); }
     geo.userData.base = Float32Array.from(geo.attributes.position.array);
     const body = new T.Mesh(geo, bodyMat); root.add(body);
     for (const x of shape.parts) root.add(x);
@@ -219,6 +235,8 @@ const Nyx3D = (() => {
     const eyeMat = new T.MeshPhysicalMaterial({ color: 0x020308, roughness: 0.18, metalness: 0, clearcoat: 1 });
     const glint = new T.MeshBasicMaterial({ color: 0xffffff });
     const eyeKind = EYES.includes((opt.look || {}).eyes) ? opt.look.eyes : 'round';
+    // profundidade de cada estilo: o olho redondo fica um pouco embutido; os finos (^ ^ e estrela) ficam sobre a pele, senão afundam
+    const EYE_Z = eyeKind === 'happy' ? 0.014 : eyeKind === 'star' ? 0.004 : -0.015;
     const eyes = [-1, 1].map(s => {
       const g = new T.Group(), inner = new T.Group(); g.add(inner); g.userData.inner = inner;
       if (eyeKind === 'happy') { // ^ ^ (olhos fechados de alegria)
@@ -228,14 +246,14 @@ const Nyx3D = (() => {
         inner.add(new T.Mesh(new T.ExtrudeGeometry(sh, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 2 }), glowMat));
       } else {
         const big = eyeKind === 'big';
-        const e = new T.Mesh(new T.SphereGeometry(1, 24, 16), shape.eyeGlow ? glowMat : eyeMat); e.scale.set(big ? 0.095 : 0.075, big ? 0.13 : 0.11, 0.045); inner.add(e);
+        const e = new T.Mesh(new T.SphereGeometry(1, 24, 16), shape.eyeGlow ? glowMat : eyeMat); e.scale.set(big ? 0.1 : 0.085, big ? 0.14 : 0.125, 0.045); inner.add(e);
         const gl = new T.Mesh(new T.SphereGeometry(big ? 0.026 : 0.018, 10, 8), glint); gl.position.set(0.022, 0.04, 0.04); inner.add(gl);
         if (big) { const g2 = new T.Mesh(new T.SphereGeometry(0.011, 8, 6), glint); g2.position.set(-0.025, -0.035, 0.04); inner.add(g2); }
       }
       g.userData.side = s; root.add(g); return g;
     });
     // personalização (Ajustes → Mascote): expressão da boca, estilo dos olhos, bochechas e acessório
-    const look = opt.look || {}, faceStyle = FACES.includes(look.face) ? look.face : 'smile', eyeStyle = EYES.includes(look.eyes) ? look.eyes : 'round';
+    const faceStyle = FACES.includes(look.face) ? look.face : 'smile';
     const pinkMat = new T.MeshBasicMaterial({ color: 0xff6f9e });
     // a boca é um grupo que fica encostado na pele, virado para fora (antes ficava um pouco dentro do corpo e sumia de lado)
     const mouth = new T.Group(); root.add(mouth);
@@ -253,7 +271,7 @@ const Nyx3D = (() => {
     const mouthO = new T.Mesh(new T.SphereGeometry(1, 16, 12), eyeMat); mouthO.scale.set(0.035, 0.045, 0.012); mouth.add(mouthO); // susto/ouvindo
     // bochechas rosadas em qualquer modelo (a gotinha já vem com as dela)
     const cheeks = [];
-    if ((look.blush ?? faceStyle === 'kawaii') && kind !== 'blob') {
+    if (look.blush ?? (faceStyle === 'kawaii' || !!shape.blush)) {
       const blushMat = new T.MeshBasicMaterial({ color: 0xff7aa8, transparent: true, opacity: 0.65, depthWrite: false });
       for (const sd of [-1, 1]) { const c = new T.Mesh(new T.SphereGeometry(1, 20, 12), blushMat); c.scale.set(0.07, 0.04, 0.01); c.userData.side = sd; root.add(c); cheeks.push(c); }
     }
@@ -301,8 +319,8 @@ const Nyx3D = (() => {
       // saia ondulando (mais rápido quando trabalha); a gotinha balança inteira; os outros só mexem as peças
       const speed = m === 'working' || m === 'scanning' ? 5.5 : m === 'sleep' ? 1.2 : 3;
       for (const f of shape.anim) f(t, m);
+      // a barra ondula de leve (mais rápido quando trabalha); a gotinha balança como água
       if (shape.wave === 'drop') {
-        // a ponta balança como água e o corpo "respira"; o rosto (embaixo) quase não se mexe
         const sway = Math.sin(t * speed * 0.55) * 0.07, breathe = 0.012 * Math.sin(t * speed * 0.8);
         for (let i = 0; i < pos.count; i++) {
           const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2], up = Math.max(0, (y - 0.25) / 0.69), k = 1 + breathe * (1 - up);
@@ -310,14 +328,12 @@ const Nyx3D = (() => {
         }
         pos.needsUpdate = true; geo.computeVertexNormals();
       }
-      if (shape.wave === 'skirt') for (let i = 0; i < pos.count; i++) {
-        const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2];
-        if (y < -0.4) {
-          const k = Math.min(1, (-0.4 - y) / 0.5), phi = Math.atan2(z, x), w = Math.sin(phi * 6 + t * speed);
-          pos.setXYZ(i, x * (1 + 0.035 * k * Math.sin(phi * 6 + t * speed + 1.3)), y + 0.085 * k * w, z * (1 + 0.035 * k * Math.sin(phi * 6 + t * speed + 1.3)));
-        }
+      if (shape.hem) for (let i = 0; i < pos.count; i++) {
+        const y = base[i * 3 + 1]; if (y > HEM + 0.16) continue;
+        const x = base[i * 3], z = base[i * 3 + 2], k = Math.min(1, (HEM + 0.16 - y) / 0.2), w = Math.sin(Math.atan2(z, x) * 5 + t * speed);
+        pos.setXYZ(i, x * (1 + 0.012 * k * w), y + 0.018 * k * w, z * (1 + 0.012 * k * w));
       }
-      if (shape.wave === 'skirt') { pos.needsUpdate = true; geo.computeVertexNormals(); }
+      if (shape.hem) { pos.needsUpdate = true; geo.computeVertexNormals(); }
 
       // mola para "pulinhos" (reação a cliques e eventos)
       st.bumpV += (-st.bump * 180 - st.bumpV * 14) * dt; st.bump += st.bumpV * dt;
@@ -338,7 +354,7 @@ const Nyx3D = (() => {
       for (const e of eyes) {
         const lx = st.look.x * 0.09 + e.userData.side * 0.165, ly = 0.24 + HD.fy + st.look.y * 0.06 + lookUp * 0.05;
         const dz = HD.z(lx, ly);
-        e.position.set(lx, ly, dz - 0.015);
+        e.position.set(lx, ly, dz + EYE_Z);
         e.lookAt(lx * 3, ly * 2 + 0.1, 3);
         const lid = eyeKind === 'sleepy' ? 0.5 : 1, closes = eyeKind !== 'happy'; // ^ ^ não pisca
         e.scale.y = (closes ? Math.max(0.08, (1 - Math.sin(Math.min(1, st.blink) * Math.PI)) * open * lid) : (m === 'sleep' ? 0.6 : 1)) * HD.es;
@@ -355,7 +371,7 @@ const Nyx3D = (() => {
       if (m === 'talking') faceMesh.scale.set(1, 0.7 + Math.abs(Math.sin(t * 12)) * 0.9, 1);
       else faceMesh.scale.set(m === 'done' ? 1.15 : sleepy, m === 'done' ? 1.2 : sleepy, 1);
       for (const c of cheeks) { const cx = c.userData.side * 0.3 + st.look.x * 0.05, cy = 0.11 + HD.fy + st.look.y * 0.04, cz = HD.z(cx, cy); c.position.set(cx, cy, cz + 0.004); c.lookAt(cx * 4, (cy - HD.cy) * 4 + HD.cy, cz * 4); }
-      if (hat?.userData.anim) hat.userData.anim(t, m);
+      if (hat?.userData.anim) hat.userData.anim(t, m, st.look, lookUp);
 
       // cor do corpo: alerta pulsa avermelhado
       if (m === 'alert' || m === 'error') bodyMat.emissive.setRGB(0.35 + 0.25 * Math.sin(t * 6), 0.02, 0.04);

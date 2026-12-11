@@ -6,10 +6,10 @@ const fs = require('fs'), path = require('path');
 const DEFAULTS = {
   settings: {
     theme: { accent: '#4c8dff', base: 'midnight', glass: true, radius: 18, font: 'segoe', scale: 1, motion: 1, particles: true, blur: true },
-    island: { enabled: true, hideFullscreen: true, clock24: true, seconds: false, weather: true, music: true, stats: true, y: 8, width: 1 },
-    mascot: { enabled: true, color: '#d8e6ff', size: 1, talk: true, wander: true, followMouse: true, sleepAtNight: true, tts: false, name: 'Nyx', kind: 'ghost', face: 'smile', eyes: 'round', hat: 'none', blush: false },
+    island: { enabled: true, hideFullscreen: true, clock24: true, seconds: false, weather: true, music: true, stats: true, y: 8, width: 1, pos: 'top' },
+    mascot: { enabled: true, color: '#f4f6ff', size: 1, talk: true, wander: true, followMouse: true, sleepAtNight: true, tts: false, name: 'Nyx', kind: 'ghost', face: 'smile', eyes: 'round', hat: 'none', blush: false, texture: 'matte' },
     weather: { city: 'Brasília', lat: -15.7797, lon: -47.9297, unit: 'C' },
-    ai: { provider: 'claude-code', model: '', effort: 'medium', persona: '', ccModel: 'haiku', customUrl: '' },
+    ai: { provider: 'claude-code', model: '', effort: 'medium', persona: '', ccModel: 'haiku', customUrl: '', turbo: '' }, // turbo: serviço rápido para a conversa do dia a dia (o Claude Code fica com as tarefas)
     claude: { permissionMode: 'auto', cwd: '', model: '', keepSession: true },
     perms: { cleanup: true, startupEdit: true, killProcess: true, antivirus: true, aiSeesSystem: true, mic: true, notifications: true, claudeCode: true },
     voice: { enabled: true, hotkey: 'Alt+N', model: 'whisper-base', lang: 'pt', ttsEngine: 'neural', ttsVoice: 'jeff', ttsRate: 1 },
@@ -27,6 +27,7 @@ const DEFAULTS = {
   history: { disk: [], scans: [] },
   connectors: { list: [], at: 0 },
   skills: { list: [], at: 0 },
+  tools: { alarms: [], reminders: [], notes: '', todos: [], timer: null }, // aba Recursos (fica no cofre cifrado)
   logins: [], // { id, name, match, user, pass? } — senha só existe aqui, no cofre cifrado; a tela nunca recebe a senha
   loginsNever: [], // sites/apps em que não perguntar de novo
   threatSeen: '', // última detecção do antivírus já tratada // skills do Claude Code: { name, desc }
@@ -37,6 +38,7 @@ const ENUMS = {
   'theme.base': ['midnight', 'black', 'navy', 'graphite'],
   'theme.font': ['segoe', 'bahnschrift', 'mono', 'serif', 'trebuchet'],
   'ai.provider': ['claude-code', 'anthropic', 'openai', 'gemini', 'groq', 'openrouter', 'deepseek', 'mistral', 'xai', 'nvidia', 'together', 'fireworks', 'cerebras', 'sambanova', 'perplexity', 'cohere', 'huggingface', 'moonshot', 'lmstudio', 'ollama', 'custom'],
+  'ai.turbo': ['', 'anthropic', 'openai', 'gemini', 'groq', 'openrouter', 'deepseek', 'mistral', 'xai', 'nvidia', 'together', 'fireworks', 'cerebras', 'sambanova', 'perplexity', 'cohere', 'huggingface', 'moonshot', 'lmstudio', 'ollama', 'custom'],
   'ai.effort': ['low', 'medium', 'high', 'xhigh', 'max'],
   'claude.permissionMode': ['auto', 'acceptEdits', 'plan', 'bypassPermissions', 'default'],
   'voice.model': ['whisper-base', 'whisper-small'],
@@ -44,6 +46,8 @@ const ENUMS = {
   'mascot.kind': ['ghost', 'robot', 'cat', 'blob', 'bunny', 'bear', 'alien', 'jelly'],
   'mascot.face': ['smile', 'grin', 'cat', 'calm', 'tongue', 'kawaii', 'wow'],
   'mascot.eyes': ['round', 'happy', 'big', 'sleepy', 'star'],
+  'island.pos': ['top', 'top-left', 'top-right', 'bottom', 'bottom-left', 'bottom-right'],
+  'mascot.texture': ['matte', 'chrome', 'plastic', 'pearl', 'glass', 'velvet', 'holo', 'gold'],
   'mascot.hat': ['none', 'crown', 'tophat', 'halo', 'headphones', 'bow', 'party', 'glasses', 'flower'],
   lang: ['pt', 'en', 'es', 'fr', 'de', 'it'],
   'ai.ccModel': ['haiku', 'sonnet', 'opus'],

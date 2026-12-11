@@ -1,0 +1,13 @@
+{
+  "name": "nyx-android",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Nyx para Android (conversa, Recursos, Ajustes e Como usar; sem ilha nem mascote)",
+  "scripts": { "apk": "node build-apk.js" },
+  "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/local-notifications": "^8.0.0"
+  }
+}

@@ -61,8 +61,11 @@ const showPanel = (route) => { createPanel(true); if (route) panel.webContents.s
 const ISLAND_W = 760, ISLAND_H = 340; // folga em volta da ilha aberta (600 px) para a sombra e o brilho não serem cortados na borda da janela
 function placeIsland() {
   if (!island) return;
-  const d = screen.getPrimaryDisplay().bounds;
-  island.setBounds({ x: Math.round(d.x + (d.width - ISLAND_W) / 2), y: d.y + S().island.y, width: ISLAND_W, height: ISLAND_H });
+  // posição escolhida em Ajustes → Ilha: em cima (na borda da tela) ou embaixo (acima da barra de tarefas), à esquerda, no meio ou à direita
+  const pos = S().island.pos || 'top', bottom = pos.startsWith('bottom'), d = bottom ? screen.getPrimaryDisplay().workArea : screen.getPrimaryDisplay().bounds;
+  const x = pos.endsWith('left') ? d.x : pos.endsWith('right') ? d.x + d.width - ISLAND_W : d.x + (d.width - ISLAND_W) / 2;
+  const y = bottom ? d.y + d.height - ISLAND_H - S().island.y : d.y + S().island.y;
+  island.setBounds({ x: Math.round(x), y: Math.round(y), width: ISLAND_W, height: ISLAND_H });
 }
 function createIsland() {
   if (island && !island.isDestroyed()) return;
@@ -299,7 +302,9 @@ async function chatSend({ chat, text, via, files }) {
   const task = chat === 'nyx' && (files.length > 0 || isTask(text));
   const imgKey = store.secret('openai') || store.secret('gemini');
   const directImg = task && !files.length && imgKey && isImageOnly(text);
-  const useCC = chat === 'claude' || (task && !directImg) || S().ai.provider === 'claude-code';
+  // respostas instantâneas: conversa simples do Nyx vai direto a um serviço rápido (se houver chave); tarefas continuam no Claude Code
+  const tb = S().ai.turbo, turbo = chat === 'nyx' && !task && S().ai.provider === 'claude-code' && !!ai.PROVIDERS[tb] && tb !== 'claude-code' && (!!store.secret(tb) || ai.PROVIDERS[tb].key === false);
+  const useCC = chat === 'claude' || (task && !directImg) || (S().ai.provider === 'claude-code' && !turbo);
   if (useCC && !S().perms.claudeCode) throw new Error(task ? 'Para criar arquivos, imagens e ler anexos o Nyx usa o Claude Code, que está desligado em Ajustes → Permissões.' : 'O uso do Claude Code está desligado em Ajustes → Permissões.');
   if (useCC) { const w = await checkCcProxy(); if (w) throw new Error(w); } // proxy local fora do ar: avisa na hora em vez de o Claude Code ficar tentando para sempre
   const id = Date.now().toString(36);
@@ -429,7 +434,8 @@ async function chatSend({ chat, text, via, files }) {
   const ctrl = new AbortController();
   running[chat] = { stop: () => ctrl.abort() };
   const hist = store.get().chats.nyx.slice(-24).map(m => ({ role: m.role, content: m.text })).filter(m => m.content);
-  ai.chat({ provider: S().ai.provider, system: nyxSystem(), messages: hist, signal: ctrl.signal, onDelta: t => { reply.text += t; send('chat', { chat, type: 'delta', id, text: t, via }); } })
+  if (turbo) reply.model = ai.PROVIDERS[tb].name;
+  ai.chat({ provider: turbo ? tb : S().ai.provider, system: nyxSystem(), messages: hist, signal: ctrl.signal, onDelta: t => { reply.text += t; send('chat', { chat, type: 'delta', id, text: t, via }); } })
     .then(full => done({ text: full || reply.text }))
     .catch(e => done({ text: ctrl.signal.aborted ? reply.text + ' _(parado)_' : 'Erro: ' + e.message, error: !ctrl.signal.aborted }));
   return { id };
@@ -584,6 +590,38 @@ function ccUsesKey() {
   try { const e = JSON.parse(fs.readFileSync(path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json'), 'utf8')).env || {}; return !!(e.ANTHROPIC_AUTH_TOKEN || e.ANTHROPIC_API_KEY || e.ANTHROPIC_BASE_URL); } catch { return false; }
 }
 const DESKTOPS = () => [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')];
+// ---------- Recursos: alarmes, lembretes e timer ----------
+const str = (v, n) => String(v ?? '').slice(0, n), arr = (v, n) => Array.isArray(v) ? v.slice(0, n) : [];
+function cleanTools(p) { // tudo o que a tela manda é conferido antes de ir para o cofre
+  const o = {};
+  if ('alarms' in p) o.alarms = arr(p.alarms, 50).filter(a => /^([01]\d|2[0-3]):[0-5]\d$/.test(a?.time)).map(a => ({ id: str(a.id, 24), time: a.time, days: [...new Set(arr(a.days, 7).map(Number).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))], label: str(a.label, 60), on: a.on !== false, last: str(a.last, 20) }));
+  if ('reminders' in p) o.reminders = arr(p.reminders, 200).filter(r => Number.isFinite(r?.at)).map(r => ({ id: str(r.id, 24), at: r.at, text: str(r.text, 200), done: !!r.done }));
+  if ('todos' in p) o.todos = arr(p.todos, 300).map(t => ({ id: str(t?.id, 24), text: str(t?.text, 200), done: !!t?.done })).filter(t => t.text);
+  if ('notes' in p) o.notes = str(p.notes, 20000);
+  return o;
+}
+let lastRing = null;
+const snoozes = []; // shortcut: soneca fica só na memória; se o Nyx fechar durante a soneca ela se perde
+function ring(title, body) {
+  lastRing = { title, body };
+  notify(title, body || '', 'tools');
+  if (S().island.enabled && island && !island.isDestroyed()) send('ring', { title: L(title), body });
+  else { showPanel('tools'); setTimeout(() => send('ring', { title: L(title), body }), 1500); }
+}
+function toolsTick() {
+  if (!store.get()) return; // cofre ainda não carregou
+  const t = store.get().tools, now = new Date(), hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, key = now.toDateString() + ' ' + hm;
+  let dirty = false;
+  for (const a of t.alarms) if (a.on && a.time === hm && a.last !== key && (!a.days.length || a.days.includes(now.getDay()))) {
+    a.last = key; if (!a.days.length) a.on = false; dirty = true; ring(a.label || 'Alarme', a.time);
+  }
+  for (const r of t.reminders) if (!r.done && r.at <= Date.now()) { r.done = true; dirty = true; notify('Lembrete', r.text, 'tools'); }
+  if (t.timer && t.timer.endsAt <= Date.now()) { const l = t.timer.label; t.timer = null; dirty = true; ring(l || 'Timer', 'Acabou o tempo'); }
+  for (let i = snoozes.length - 1; i >= 0; i--) if (snoozes[i].at <= Date.now()) { const z = snoozes.splice(i, 1)[0]; ring(z.title, z.body); }
+  if (dirty) { store.save(); send('tools', t); }
+}
+setInterval(() => { try { toolsTick(); } catch (e) { console.error('recursos', e); } }, 5000);
+
 const API = {
   boot: () => ({ settings: publicSettings(), live, chats: store.get().chats, connectors: store.get().connectors, skills: store.get().skills, history: store.get().history, platform: process.platform, user: os.userInfo().username, home: os.homedir() }),
   'island:off': () => { store.setSetting('island.enabled', false); afterSetting('island.enabled'); notify('Ilha desligada', 'Para ligar de novo: Ajustes → Ilha dinâmica, ou o ícone do Nyx perto do relógio.'); },
@@ -690,6 +728,10 @@ const API = {
   'skills:refresh': async () => { const r = await cc.skillList(); if (!r) throw new Error(L('Não consegui ler as skills do Claude Code.')); saveSkills(r.skills, r.plugins); return store.get().skills; },
   'cowork:connectors': () => { showAccountConnectors(); return true; },
   reload: e => { const f = ['panel.html', 'island.html', 'mascot.html'].find(n => e.sender.getURL().endsWith('/' + n)); if (f) e.sender.loadFile(path.join(UI, f)); return true; },
+  'tools:get': () => store.get().tools,
+  'tools:save': (e, p) => { const t = store.get().tools; Object.assign(t, cleanTools(p)); store.save(); return t; },
+  'tools:timer': (e, sec, label) => { sec = Math.round(+sec || 0); const t = store.get().tools; t.timer = sec > 0 && sec <= 36000 ? { endsAt: Date.now() + sec * 1000, label: String(label || '').slice(0, 40) } : null; store.save(); return t.timer; },
+  'ring:stop': (e, snooze) => { send('ring', null); if (snooze && lastRing) snoozes.push({ at: Date.now() + 300e3, ...lastRing }); lastRing = null; },
   'logins:list': () => loginList(),
   'logins:save': (e, o = {}) => {
     const d = store.get(), name = clip(o.name, 60), match = clip(o.match, 120).toLowerCase(), user = clip(o.user, 200);

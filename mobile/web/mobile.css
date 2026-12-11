@@ -1,0 +1,27 @@
+/* Casca do app de Android: título em cima, conteúdo no meio, abas embaixo. Componentes vêm do panel.css do PC. */
+body { background: radial-gradient(120% 80% at 50% 0%, var(--bg2), var(--bg)); }
+#app { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); height: 100%; }
+#top { padding: calc(env(safe-area-inset-top) + 12px) 18px 8px; -webkit-app-region: none; }
+#title { font-size: 22px; }
+#view { padding: 6px 14px 20px; }
+#tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 6px 6px calc(env(safe-area-inset-bottom) + 6px); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--surf) 92%, transparent); }
+#tabs button { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; border: 0; border-radius: 14px; background: transparent; color: var(--muted); font-size: 11.5px; min-width: 0; }
+#tabs button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tabs button.on { color: var(--text); background: color-mix(in srgb, var(--acc) 20%, transparent); }
+.recs .card.rec, .card { grid-column: span 12; }
+.card { padding: 16px; }
+.grid { gap: 12px; }
+#toasts { left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 76px); justify-items: stretch; }
+.toast { max-width: none; }
+/* conversa */
+#view.chat { display: grid; grid-template-rows: minmax(0, 1fr) auto; padding: 0; overflow: hidden; }
+.msgs { padding: 8px 14px 14px; }
+.msg { grid-template-columns: minmax(0, 1fr); }
+.msg .bub { max-width: 100%; overflow-wrap: anywhere; }
+.composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 14px 10px; border-top: 1px solid var(--line); }
+.composer textarea { resize: none; max-height: 140px; }
+.typing { color: var(--muted); font-size: 13px; padding: 0 14px 6px; }
+.opt { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.opt .c { justify-self: stretch; }
+.seg { display: flex; }
+.empty { display: grid; place-items: center; text-align: center; gap: 10px; padding: 40px 20px; color: var(--muted); }

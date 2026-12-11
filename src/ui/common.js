@@ -33,7 +33,7 @@ const LOC = () => ({ en: 'en-US', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it
 function applyTheme(s) {
   // idioma: liga a tradução na 1ª vez; se mudar depois, recarrega a tela (os textos originais são em português)
   if (!SET) { if (s.lang && s.lang !== 'pt') window.NyxI18n?.live(s.lang); }
-  else if (SET.lang !== s.lang || ['kind', 'face', 'eyes', 'hat', 'blush'].some(k => SET.mascot?.[k] !== s.mascot?.[k])) { // idioma ou mascote novo: recarrega a tela no mesmo lugar
+  else if (SET.lang !== s.lang || ['kind', 'face', 'eyes', 'hat', 'blush', 'texture'].some(k => SET.mascot?.[k] !== s.mascot?.[k])) { // idioma ou mascote novo: recarrega a tela no mesmo lugar
     if (typeof ST !== 'undefined' && ST.route) sessionStorage.setItem('nyxRoute', ST.route + (ST.sub ? ':' + ST.sub : '')); // volta à mesma seção (ex.: Ajustes → Mascote)
     window.nyx.call('reload').catch(() => location.reload()); return; // o principal recarrega (a janela do mascote, aberta pela ilha, ficava em branco com location.reload)
   }
@@ -102,6 +102,10 @@ function wxIcon(code, day = true, size = 28) {
 
 // ---------- ícones (traço simples) ----------
 const IC = {
+  clock: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M5 3L2 6M19 3l3 3"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  timer: '<circle cx="12" cy="14" r="7"/><path d="M12 10v4M9 2h6M12 2v3"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   power: '<path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/>',
   clip: '<path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.6 1.6 0 0 1-2.3-2.3L15 7.3"/>', file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
@@ -121,6 +125,13 @@ const IC = {
   ghost: '<path d="M5 20V10a7 7 0 0 1 14 0v10l-2.3-1.6L14.3 20 12 18.4 9.7 20l-2.4-1.6z"/><circle cx="9.5" cy="10.5" r="1" fill="currentColor"/><circle cx="14.5" cy="10.5" r="1" fill="currentColor"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>', edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>', eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.8 8.4 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.3-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>', help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>', cloud: '<path d="M7 18h10.5a4.5 4.5 0 0 0 .5-9A6 6 0 0 0 6.3 10.5 4 4 0 0 0 7 18z"/>',
 };
+const Ringer = (() => {
+  let ctx = null, iv = null, stopAt = 0;
+  const beep = () => { if (Date.now() > stopAt) return stop(); const t = ctx.currentTime; for (const d of [0, 0.18, 0.36]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'square'; o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.25, t + d + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.14); o.connect(g).connect(ctx.destination); o.start(t + d); o.stop(t + d + 0.15); } };
+  function start() { stop(); ctx = new AudioContext(); stopAt = Date.now() + 600e3; beep(); iv = setInterval(beep, 1200); }
+  function stop() { clearInterval(iv); iv = null; ctx?.close().catch(() => {}); ctx = null; }
+  return { start, stop, get on() { return !!iv; } };
+})();
 const icon = (n, s = 18) => `<svg class="ic" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n] || ''}</svg>`;
 
 // mola criticamente amortecida para animar números (60 fps, sem saltos)

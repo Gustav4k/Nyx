@@ -8,10 +8,22 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
   background: #000; color: #f3f6ff; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .06) inset;
   transition: width calc(.62s * var(--motion, 1)) var(--spring), height calc(.62s * var(--motion, 1)) var(--spring), border-radius calc(.5s * var(--motion, 1)) var(--spring), box-shadow .4s, scale calc(.4s * var(--motion, 1)) var(--spring);
   will-change: width, height; contain: layout paint; }
+/* posição (Ajustes → Ilha): grudada no canto escolhido; embaixo ela cresce para cima */
+body.al-left #pill { left: 16px; translate: 0 0; }
+body.al-right #pill { left: auto; right: 16px; translate: 0 0; }
+body.at-bottom #pill { top: auto; bottom: 0; }
 #pill.hidden { scale: .4; opacity: 0; transition: scale .35s ease, opacity .25s; }
 #pill:hover { box-shadow: 0 14px 40px rgba(0, 0, 0, .55), 0 0 0 1px color-mix(in srgb, var(--acc, #4c8dff) 40%, transparent) inset, 0 0 24px color-mix(in srgb, var(--acc, #4c8dff) 18%, transparent); }
 #pill.open { width: 600px; height: auto; max-width: 600px; border-radius: 28px; }
 #pill.toast { width: 440px; height: 64px; border-radius: 26px; }
+#pill.ringing { width: 460px; height: 64px; border-radius: 26px; box-shadow: 0 0 0 2px var(--acc, #4c8dff), 0 10px 30px rgba(0, 0, 0, .45); }
+.r-wrap { display: none; position: absolute; inset: 0; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 0 14px 0 20px; }
+#pill.ringing .r-wrap { display: grid; }
+.r-wrap b { position: static; min-width: 0; }
+#pill.ringing > :not(.r-wrap) { visibility: hidden; }
+.r-wrap b { font-size: 15px; }
+.r-wrap button { flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: #24262e; color: #f3f6ff; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.r-wrap button.pri { background: var(--acc, #4c8dff); color: #fff; }
 
 .row { display: flex; align-items: center; gap: 10px; }
 .c-row { height: 38px; padding: 0 14px 0 6px; white-space: nowrap; transition: opacity calc(.25s * var(--motion, 1)), filter .3s; }

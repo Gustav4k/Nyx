@@ -51,13 +51,19 @@ async function listModels(provider) {
 }
 
 // modelo vazio = escolhe um sozinho na lista do provedor (nomes padrão saem de linha com frequência)
+// lista de modelos guardada por 1 h: antes cada mensagem buscava a lista de novo (uma ida e volta a mais antes de responder)
+const modelCache = new Map();
 async function pickModel(provider) {
   const s = store.get().settings.ai;
-  if (s.model) return s.model;
+  if (s.model && provider === s.provider) return s.model; // o modelo escolhido vale só para o cérebro principal (não para o modo instantâneo)
   if (PROVIDERS[provider].model) return PROVIDERS[provider].model;
+  const c = modelCache.get(provider);
+  if (c && Date.now() - c.at < 3600e3) return c.model;
   const list = await listModels(provider);
   if (!list.length) throw new Error('Nenhum modelo de conversa encontrado em ' + PROVIDERS[provider].name + '. Escolha um nos ajustes.');
-  return list.find(m => /mini|flash|small|instant|8b|haiku/i.test(m)) || list[0];
+  const model = list.find(m => /mini|flash|small|instant|8b|haiku/i.test(m)) || list[0];
+  modelCache.set(provider, { model, at: Date.now() });
+  return model;
 }
 
 // Conversa em fluxo: onDelta(texto) a cada pedaço. Devolve o texto completo.

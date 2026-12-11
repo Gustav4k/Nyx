@@ -88,12 +88,19 @@
     pill.dataset.route = t.route || '';
   }
   nyx.on('toast', toast);
+  // alarme/timer tocando: a pílula fica com Soneca e Parar até alguém responder
+  nyx.on('ring', r => {
+    if (!r) { Ringer.stop(); pill.classList.remove('ringing'); return; }
+    pill.classList.remove('open', 'toast'); $('#rtitle').textContent = r.title + (r.body ? ' · ' + r.body : ''); pill.classList.add('ringing'); Ringer.start();
+  });
+  $('#rsnooze').onclick = e => { e.stopPropagation(); Ringer.stop(); pill.classList.remove('ringing'); nyx.call('ring:stop', true); };
+  $('#rstop').onclick = e => { e.stopPropagation(); Ringer.stop(); pill.classList.remove('ringing'); nyx.call('ring:stop', false); };
   nyx.on('update', u => { updateOn = !!u.available; $('#cdot').classList.toggle('on', updateOn); });
   $('#cdot').classList.toggle('on', updateOn);
 
   // ---------- expandir com o mouse ----------
   let over = false, closeTimer = null, pinned = false;
-  function open() { clearTimeout(closeTimer); if (!pill.classList.contains('open')) { pill.classList.remove('toast'); pill.classList.add('open'); ava.bump(0.4); } }
+  function open() { clearTimeout(closeTimer); if (pill.classList.contains('ringing')) return; if (!pill.classList.contains('open')) { pill.classList.remove('toast'); pill.classList.add('open'); ava.bump(0.4); } }
   function close() { if (pinned) return; pill.classList.remove('open'); nyx.call('focus', false); }
   addEventListener('mousemove', e => {
     const r = pill.getBoundingClientRect(), inside = e.clientX >= r.left - 4 && e.clientX <= r.right + 4 && e.clientY >= r.top && e.clientY <= r.bottom + 6;
@@ -151,5 +158,7 @@
   // sem mascote, o atalho de voz cai aqui
   nyx.on('voice', () => { if (!S.mascot.enabled) { open(); pinned = true; $('#xmic').click(); } });
 
-  nyx.on('settings', s => { S = s; applyTheme(s); ava.setAccent(s.theme.accent); ava.setTint(s.mascot.color); $('.x-stats').style.display = s.island.stats ? '' : 'none'; clock(); paintWx(); paintMedia(); });
+  const applyPos = () => { const p = S.island.pos || 'top'; document.body.classList.toggle('at-bottom', p.startsWith('bottom')); document.body.classList.toggle('al-left', p.endsWith('left')); document.body.classList.toggle('al-right', p.endsWith('right')); };
+  applyPos();
+  nyx.on('settings', s => { S = s; applyTheme(s); applyPos(); ava.setAccent(s.theme.accent); ava.setTint(s.mascot.color); $('.x-stats').style.display = s.island.stats ? '' : 'none'; clock(); paintWx(); paintMedia(); });
 })();

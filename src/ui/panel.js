@@ -70,8 +70,10 @@ function startTilt() {
 }
 
 // ---------- navegação ----------
-const ROUTES = [['home', 'Início', 'home'], ['chat', 'Conversar', 'chat'], ['security', 'Segurança', 'shield'], ['space', 'Espaço', 'disk'], ['perf', 'Desempenho', 'bolt'], ['connectors', 'Conectores', 'plug'], ['settings', 'Ajustes', 'gear']];
-const VIEWS = {};
+const ROUTES = [['home', 'Início', 'home'], ['chat', 'Conversar', 'chat'], ['security', 'Segurança', 'shield'], ['space', 'Espaço', 'disk'], ['perf', 'Desempenho', 'bolt'], ['tools', 'Recursos', 'grid'], ['connectors', 'Conectores', 'plug'], ['settings', 'Ajustes', 'gear']];
+const VIEWS = {
+  tools(v) { NyxTools.render(v, { platform: 'pc', load: () => nyx.call('tools:get'), save: p => nyx.call('tools:save', p), timer: (s, l) => nyx.call('tools:timer', s, l), timerStop: () => nyx.call('tools:timer', 0) }); },
+};
 function buildMenu() {
   for (const [id, label, ic] of ROUTES) $('#menu').append(h('button', { 'data-r': id, onclick: () => go(id), html: icon(ic, 19) + `<span>${label}</span><i class="badge"></i>` }));
 }
@@ -799,6 +801,7 @@ const MASCOT_OPTS = {
   kind: [['ghost', 'Fantasma'], ['robot', 'Robô'], ['cat', 'Gato'], ['blob', 'Gotinha'], ['bunny', 'Coelho'], ['bear', 'Urso'], ['alien', 'Alienígena'], ['jelly', 'Água-viva']],
   face: [['smile', 'Sorriso'], ['grin', 'Sorrisão'], ['cat', 'Gatinho ω'], ['calm', 'Tranquilo'], ['tongue', 'Língua de fora'], ['kawaii', 'Fofo'], ['wow', 'Surpreso']],
   eyes: [['round', 'Redondos'], ['happy', 'Felizes ^ ^'], ['big', 'Grandes e brilhantes'], ['sleepy', 'Sonolentos'], ['star', 'Estrelinhas']],
+  texture: [['matte', 'Fosco'], ['chrome', 'Cromado'], ['plastic', 'Plástico brilhante'], ['pearl', 'Perolado'], ['glass', 'Vidro'], ['velvet', 'Veludo'], ['holo', 'Holográfico'], ['gold', 'Ouro']],
   hat: [['none', 'Nenhum'], ['crown', 'Coroa'], ['tophat', 'Cartola'], ['halo', 'Auréola'], ['headphones', 'Fones'], ['bow', 'Laço'], ['party', 'Chapéu de festa'], ['glasses', 'Óculos'], ['flower', 'Flor']],
 };
 const wrapSeg = (key, options) => { const el = seg(key, options); el.style.flexWrap = 'wrap'; el.style.height = 'auto'; return el; };
@@ -819,7 +822,7 @@ function mascotPreview() {
   const surprise = h('button', { class: 'btn', html: icon('spark', 15) + 'Surpreenda-me', onclick: async () => {
     const pick = a => a[Math.floor(Math.random() * a.length)][0];
     const colors = ['#d8e6ff', '#ffffff', '#9fc0ff', '#c9b8ff', '#ffd9a8', '#b8ffe0', '#ffb3c1'];
-    try { await nyx.call('settings:many', [['mascot.color', colors[Math.floor(Math.random() * colors.length)]], ['mascot.blush', Math.random() < 0.5], ['mascot.hat', pick(MASCOT_OPTS.hat)],
+    try { await nyx.call('settings:many', [['mascot.texture', pick(MASCOT_OPTS.texture)], ['mascot.color', colors[Math.floor(Math.random() * colors.length)]], ['mascot.blush', Math.random() < 0.5], ['mascot.hat', pick(MASCOT_OPTS.hat)],
       ['mascot.eyes', pick(MASCOT_OPTS.eyes)], ['mascot.face', pick(MASCOT_OPTS.face)], ['mascot.kind', pick(MASCOT_OPTS.kind)]]); } catch (e) { toast('Não salvei', e.message); }
   } });
   return h('div', { class: 'sec', style: { display: 'grid', gap: '10px' } }, stage, h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Passe o mouse para ele olhar. Cada mudança aparece aqui na hora.'), h('span', { class: 'sp' }), surprise));
@@ -928,21 +931,23 @@ const SET_VIEWS = {
       opt('Velocidade das animações', '0 desliga as animações; 1 é o normal.', range('theme.motion', 0, 2, 0.1, v => v === 0 ? 'off' : v.toFixed(1) + '×')));
   },
   island(b) {
-    b.append(opt('Mostrar a ilha', 'A pílula no topo da tela.', sw('island.enabled')),
+    b.append(opt('Mostrar a ilha', 'A pílula na borda da tela.', sw('island.enabled')),
+      opt('Posição', 'Em cima ou embaixo (acima da barra de tarefas), à esquerda, no meio ou à direita.', wrapSeg('island.pos', [['top-left', 'Em cima, à esquerda'], ['top', 'Em cima, no meio'], ['top-right', 'Em cima, à direita'], ['bottom-left', 'Embaixo, à esquerda'], ['bottom', 'Embaixo, no meio'], ['bottom-right', 'Embaixo, à direita']]), true),
       opt('Esconder em tela cheia', 'Some durante jogos, vídeos e apresentações.', sw('island.hideFullscreen')),
       opt('Relógio 24 horas', null, sw('island.clock24')), opt('Mostrar segundos', null, sw('island.seconds')),
       opt('Clima na pílula', null, sw('island.weather')), opt('Música na pílula', null, sw('island.music')), opt('CPU e memória ao expandir', null, sw('island.stats')),
-      opt('Distância do topo', null, range('island.y', 0, 60, 1, v => v + ' px')));
+      opt('Distância da borda', null, range('island.y', 0, 60, 1, v => v + ' px')));
   },
   mascot(b) {
-    b.append(opt('Mostrar o fantasma', 'O corpo 3D espelhado do Nyx na área de trabalho. Dica: arraste para mudar de lugar; clique para conversar; clique direito abre isto aqui.', sw('mascot.enabled')),
+    b.append(opt('Mostrar o fantasma', 'O corpo 3D do Nyx na área de trabalho. Dica: arraste para mudar de lugar; clique para conversar; clique direito abre isto aqui.', sw('mascot.enabled')),
       mascotPreview(),
-      opt('Qual mascote', 'Todos em 3D cromado, com a mesma voz e as mesmas reações.', wrapSeg('mascot.kind', MASCOT_OPTS.kind), true),
+      opt('Qual mascote', 'Todos em 3D, com a mesma voz e as mesmas reações.', wrapSeg('mascot.kind', MASCOT_OPTS.kind), true),
       opt('Expressão', 'O jeito da boca. Ele ainda reage sozinho: fica feliz ao terminar, abre a boca ao ouvir e fala mexendo a boca.', wrapSeg('mascot.face', MASCOT_OPTS.face), true),
+      opt('Textura', 'O material do corpo: fosco como um bonequinho, cromado, vidro, veludo…', wrapSeg('mascot.texture', MASCOT_OPTS.texture), true),
       opt('Olhos', null, wrapSeg('mascot.eyes', MASCOT_OPTS.eyes), true),
       opt('Acessório', null, wrapSeg('mascot.hat', MASCOT_OPTS.hat), true),
       opt('Bochechas rosadas', null, sw('mascot.blush')),
-      opt('Cor do metal', 'O fantasma é cromado: esta cor tinge o reflexo.', colorPick('mascot.color', ['#d8e6ff', '#ffffff', '#9fc0ff', '#7aa7ff', '#c9b8ff', '#ffd9a8', '#b8ffe0', '#ffb3c1']), true),
+      opt('Cor', 'A cor do corpo (na textura Ouro, o dourado vem da própria textura).', colorPick('mascot.color', ['#d8e6ff', '#ffffff', '#9fc0ff', '#7aa7ff', '#c9b8ff', '#ffd9a8', '#b8ffe0', '#ffb3c1']), true),
       opt('Tamanho', null, range('mascot.size', 0.6, 1.8, 0.05, v => Math.round(v * 100) + '%')),
       opt('Balões de fala', 'Dicas, avisos e respostas em balões.', sw('mascot.talk')),
       opt('Falar em voz alta', 'Lê as respostas em voz alta (escolha a voz em Ajustes → Voz).', sw('mascot.tts')),
@@ -956,11 +961,25 @@ const SET_VIEWS = {
         h('b', {}, p.name), h('span', {}, id === 'claude-code' ? 'Sem chave · usa sua conta' : id === 'custom' ? (S.ai.customUrl ? S.ai.customUrl.replace(/^https?:\/\//, '').slice(0, 28) : 'Qualquer API compatível') : !p.key ? 'Local · sem chave' : S.secrets[id] ? 'Chave salva ' + S.secrets[id] : 'Precisa de chave'))));
       paintKey();
     };
+    // respostas instantâneas: a conversa simples vai a um serviço rápido (o Claude Code continua com as tarefas)
+    const turboOpt = () => {
+      const box = h('div', { class: 'sec', style: { gap: '8px' } });
+      const paint = () => {
+        const id = S.ai.turbo, need = id && S.providers[id]?.key && !S.secrets[id];
+        const keyIn = h('input', { class: 'field mono', type: 'password', placeholder: 'Cole a chave aqui', autocomplete: 'off', spellcheck: 'false' });
+        box.replaceChildren(seg('ai.turbo', [['', 'Desligado'], ['groq', 'Groq'], ['cerebras', 'Cerebras'], ['gemini', 'Gemini'], ['openrouter', 'OpenRouter']], () => paint()),
+          need ? h('div', { class: 'row wrap', style: { gap: '8px' } }, keyIn, h('button', { class: 'btn pri', onclick: async () => { try { await nyx.call('secret:set', id, keyIn.value.trim()); keyIn.value = ''; toast('Chave guardada', 'Cifrada neste PC.'); } catch (e) { toast('Chave', e.message); } } }, 'Salvar'),
+            KEY_URL[id] ? h('button', { class: 'btn sm ghost', onclick: () => nyx.call('open:url', KEY_URL[id]) }, 'Onde pego a chave?') : null) : null,
+          id && !need ? h('span', { class: 'pill ok' }, 'Ligado: a conversa simples responde em menos de 1 s') : null);
+      };
+      paint(); nyx.on('settings', () => { if (box.isConnected) paint(); });
+      return opt('Respostas instantâneas', 'O Claude Code pode levar vários segundos para responder. Com uma chave grátis da Groq ou da Cerebras, as conversas do dia a dia respondem na hora; tarefas, arquivos e ferramentas continuam no Claude Code.', box, true);
+    };
     const KEY_URL = { anthropic: 'https://console.anthropic.com/settings/keys', openai: 'https://platform.openai.com/api-keys', gemini: 'https://aistudio.google.com/apikey', groq: 'https://console.groq.com/keys', openrouter: 'https://openrouter.ai/keys', deepseek: 'https://platform.deepseek.com/api_keys', mistral: 'https://console.mistral.ai/api-keys', xai: 'https://console.x.ai', nvidia: 'https://build.nvidia.com/settings/api-keys', together: 'https://api.together.ai/settings/api-keys', fireworks: 'https://fireworks.ai/account/api-keys', cerebras: 'https://cloud.cerebras.ai', sambanova: 'https://cloud.sambanova.ai/apis', perplexity: 'https://www.perplexity.ai/settings/api', cohere: 'https://dashboard.cohere.com/api-keys', huggingface: 'https://huggingface.co/settings/tokens', moonshot: 'https://platform.moonshot.ai/console/api-keys', lmstudio: 'https://lmstudio.ai' };
     const paintKey = () => {
       const id = S.ai.provider, p = S.providers[id];
       keyBox.replaceChildren();
-      if (id === 'claude-code') { keyBox.append(opt('Usando o Claude Code', 'O Nyx conversa pelo Claude Code instalado no PC, com o seu login. Para tarefas com ferramentas e conectores, use a aba "Claude Code" do chat.', h('span'), true), opt('Rapidez das respostas', 'Rápido responde em poucos segundos; Máximo pensa melhor, mas demora mais.', seg('ai.ccModel', [['haiku', 'Rápido'], ['sonnet', 'Equilibrado'], ['opus', 'Máximo']]))); return; }
+      if (id === 'claude-code') { keyBox.append(opt('Usando o Claude Code', 'O Nyx conversa pelo Claude Code instalado no PC, com o seu login. Para tarefas com ferramentas e conectores, use a aba "Claude Code" do chat.', h('span'), true), opt('Rapidez das respostas', 'Rápido responde em poucos segundos; Máximo pensa melhor, mas demora mais.', seg('ai.ccModel', [['haiku', 'Rápido'], ['sonnet', 'Equilibrado'], ['opus', 'Máximo']])), turboOpt()); return; }
       if (id === 'custom') keyBox.append(opt('Endereço da API', 'Qualquer serviço no formato da OpenAI (chat completions). Ex.: https://api.together.xyz/v1 ou http://localhost:1234/v1. A chave é opcional para servidores no seu PC.', textField('ai.customUrl', 'https://…/v1', { mono: true }), true));
       if (p.key) {
         const inp = h('input', { class: 'field mono', type: 'password', placeholder: S.secrets[id] ? 'Chave salva (' + S.secrets[id] + ') — cole outra para trocar' : 'Cole a chave aqui', autocomplete: 'off', spellcheck: 'false' });
@@ -1202,3 +1221,11 @@ function paintBadges() {
   const b = $('#menu button[data-r="settings"] .badge'); if (b) b.classList.toggle('on', !!ST.live.update);
   const s = $('#menu button[data-r="security"] .badge'); if (s) { const bad = !!ST.live.scan?.found?.length || !!ST.live.sec?.suspicious?.length; s.classList.toggle('on', bad); s.classList.toggle('bad', bad); }
 }
+
+// alarme tocando com a ilha desligada: o painel mostra o aviso e toca
+nyx.on('ring', async r => {
+  if (!r) { Ringer.stop(); return; }
+  Ringer.start();
+  const v = await modal({ title: r.title, ic: 'clock', body: r.body || '', dismiss: false, buttons: [{ label: 'Soneca 5 min', value: 'snooze' }, { label: 'Parar', value: 'stop', kind: 'pri' }] });
+  Ringer.stop(); nyx.call('ring:stop', v === 'snooze');
+});
