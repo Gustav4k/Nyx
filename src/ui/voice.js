@@ -66,7 +66,12 @@ const NyxVoice = (() => {
     const l = speechSynthesis.getVoices(); if (l.length) return Promise.resolve(l);
     return new Promise(res => { const t = setTimeout(() => res(speechSynthesis.getVoices()), 1500); speechSynthesis.addEventListener('voiceschanged', () => { clearTimeout(t); res(speechSynthesis.getVoices()); }, { once: true }); });
   }
+  const ANIME_PITCH = 1.3;
   const NEURAL = ['pt', 'en', 'es', 'fr', 'de', 'it']; // idiomas com voz natural (ver src/main/tts.js)
+  // Hana: voz fofa, como uma garota de anime. Não há voz feminina em português no Piper; ela usa a voz feminina
+  // do Windows no idioma (Maria no português) mais aguda. Sem voz feminina no PC, usa a voz natural mais aguda.
+  const FEMALE = /maria|francisca|thalita|zira|aria|jenny|ava|emma|helena|laura|elvira|sabina|hortense|julie|denise|hedda|katja|elsa|isabella|female|woman|mulher/i;
+  const animeVoice = async lang => (await winVoices()).find(x => x.lang.toLowerCase().startsWith(lang) && FEMALE.test(x.name)) || null;
   async function supports(lang, engine) {
     if (engine !== 'windows' && window.AudioContext) return NEURAL.includes(lang);
     return (await winVoices()).some(x => x.lang.toLowerCase().startsWith(lang));
@@ -76,6 +81,15 @@ const NyxVoice = (() => {
     stop();
     const my = gen, v = (typeof SET !== 'undefined' && SET?.voice) || {}, lang = (typeof SET !== 'undefined' && SET?.lang) || 'pt';
     if (!(await supports(lang, v.ttsEngine))) return; // idioma sem voz: o Nyx fica mudo (o aviso aparece nos ajustes)
+    const hana = v.ttsVoice === 'hana', girl = hana ? await animeVoice(lang) : null;
+    if (girl) { // aguda e animada; a boca do mascote mexe a cada palavra
+      const u = new SpeechSynthesisUtterance(String(text).replace(/[*_`#>\[\]]/g, '').slice(0, 400));
+      u.voice = girl; u.lang = girl.lang; u.pitch = 1.75; u.rate = Math.min(2, (v.ttsRate || 1) * 1.08);
+      let decay = null;
+      u.onboundary = () => { onLevel?.(0.9); clearTimeout(decay); decay = setTimeout(() => onLevel?.(0.15), 140); };
+      u.onstart = onStart; u.onend = () => { clearTimeout(decay); onLevel?.(0); onEnd?.(); }; u.onerror = u.onend;
+      speechSynthesis.speak(u); return;
+    }
     if (v.ttsEngine === 'windows' || !window.AudioContext) {
       const sv = (await winVoices()).find(x => x.lang.toLowerCase().startsWith(lang));
       const u = new SpeechSynthesisUtterance(String(text).replace(/[*_`#>\[\]]/g, '').slice(0, 400));
@@ -90,13 +104,13 @@ const NyxVoice = (() => {
     const meter = () => { if (my !== gen || (!live && started)) return; an.getByteTimeDomainData(lv); let m = 0; for (const x of lv) m = Math.max(m, Math.abs(x - 128)); onLevel?.(Math.min(1, m / 70)); requestAnimationFrame(meter); };
     try {
       for (const s of sentences(text)) {
-        const r = await nyx.call('tts:say', s);
+        const r = await nyx.call('tts:say', s, hana ? ANIME_PITCH : 1); // Hana sem voz feminina: a natural mais lenta, tocada mais rápida = mais aguda
         if (my !== gen) return;
         if (!r?.pcm?.byteLength) continue;
         const i16 = new Int16Array(r.pcm.buffer, r.pcm.byteOffset, r.pcm.byteLength >> 1), buf = actx.createBuffer(1, i16.length, r.rate), ch = buf.getChannelData(0);
         for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
-        const src = actx.createBufferSource(); src.buffer = buf; src.connect(gain);
-        at = Math.max(at, actx.currentTime + 0.03); src.start(at); at += buf.duration;
+        const src = actx.createBufferSource(); src.buffer = buf; src.connect(gain); if (hana) src.playbackRate.value = ANIME_PITCH;
+        at = Math.max(at, actx.currentTime + 0.03); src.start(at); at += buf.duration / src.playbackRate.value;
         playing.push(src); live++;
         src.onended = () => { live--; playing = playing.filter(x => x !== src); if (!live && my === gen) { onLevel?.(0); onEnd?.(); } };
         if (!started) { started = true; onStart?.(); requestAnimationFrame(meter); }

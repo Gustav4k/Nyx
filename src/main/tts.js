@@ -19,7 +19,7 @@ const VOICES = {
   paola: V('it', 'it/it_IT/paola/medium/it_IT-paola-medium', 'f9b8658aa8c01f8280aa88488f6e7643a639b6225a81514c40440a01f6364a20', '10e46e8534dd2d4051f1534ba6542f189f854454acea44a6d45ff464a83260fa'),
 };
 // voz a usar: a escolhida, se for do idioma; senão a primeira do idioma; null = idioma sem voz natural
-const pick = (v, lang) => VOICES[v]?.lang === lang ? v : Object.keys(VOICES).find(k => VOICES[k].lang === lang) || null;
+const pick = (v, lang) => VOICES[v]?.lang === lang ? v : Object.keys(VOICES).find(k => VOICES[k].lang === lang) || null; // "hana" não tem modelo: usa a 1ª do idioma (ver voice.js)
 const RATE = 22050;
 const root = () => path.join(app.getPath('userData'), 'tts');
 const exe = () => path.join(root(), 'engine', 'piper', 'piper.exe');
@@ -37,7 +37,9 @@ async function fetchTo(url, dest, sha, onProgress) {
   fs.renameSync(tmp, dest);
 }
 
-const have = v => !!VOICES[v] && fs.existsSync(exe()) && fs.existsSync(model(v)) && fs.existsSync(model(v) + '.json');
+// motor completo = exe + dicionário de pronúncia (uma extração pela metade deixava o exe sem o espeak-ng-data e a voz muda para sempre)
+const engineOk = () => fs.existsSync(exe()) && fs.existsSync(path.join(path.dirname(exe()), 'espeak-ng-data', 'phontab'));
+const have = v => !!VOICES[v] && engineOk() && fs.existsSync(model(v)) && fs.existsSync(model(v) + '.json');
 
 // Baixa o que falta (motor ~22 MB, cada voz ~63 MB). onProgress recebe 0..1.
 let installing = null;
@@ -46,13 +48,14 @@ function install(v, onProgress) {
   installing ||= (async () => {
     fs.mkdirSync(root(), { recursive: true });
     const steps = [];
-    if (!fs.existsSync(exe())) steps.push(async p => {
+    if (!engineOk()) steps.push(async p => {
+      eng?.p.kill(); fs.rmSync(path.join(root(), 'engine'), { recursive: true, force: true }); // refaz do zero
       const zip = path.join(root(), 'engine.zip');
       await fetchTo(ENGINE.url, zip, ENGINE.sha, p);
       const dest = path.join(root(), 'engine'); fs.mkdirSync(dest, { recursive: true });
       await run('tar', ['-xf', zip, '-C', dest], { timeout: 120000 }); // tar do próprio Windows (sem PowerShell)
       fs.rmSync(zip, { force: true });
-      if (!fs.existsSync(exe())) throw new Error('não consegui instalar o motor de voz');
+      if (!engineOk()) throw new Error('não consegui instalar o motor de voz');
     });
     if (!fs.existsSync(model(v))) steps.push(p => fetchTo(`https://huggingface.co/rhasspy/piper-voices/resolve/${REV}/${VOICES[v].f}.onnx`, model(v), VOICES[v].onnx, p));
     if (!fs.existsSync(model(v) + '.json')) steps.push(async p => {

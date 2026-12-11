@@ -161,7 +161,7 @@ function afterSetting(key) {
   if (key === 'startup') applyStartup();
   if (key === 'lang') { // ouvido e voz acompanham o idioma
     const l = S().lang; if (S().voice.lang !== 'auto') store.setSetting('voice.lang', l); // "Detectar" continua detectando
-    store.setSetting('voice.ttsVoice', tts.pick(S().voice.ttsVoice, l) || S().voice.ttsVoice);
+    if (S().voice.ttsVoice !== 'hana') store.setSetting('voice.ttsVoice', tts.pick(S().voice.ttsVoice, l) || S().voice.ttsVoice); // a Hana existe em todos os idiomas
     buildTray();
   }
   if (key === 'theme.glass' && panel && !panel.isDestroyed()) { const g = S().theme.glass; panel.setBackgroundMaterial(g ? 'acrylic' : 'none'); panel.setBackgroundColor(g ? '#00000000' : '#070b16'); }
@@ -841,11 +841,12 @@ const API = {
   'update:install': async () => { const file = await updater.download(p => send('updateProgress', p)); send('updateProgress', 1); updater.install(file); return true; },
   'voice:model': async e => { const r = await voice.files(S().voice.model, p => send('voiceProgress', p)); return { ...r, wasm: voice.wasm() }; },
   'voice:have': () => voice.have(S().voice.model),
-  'tts:say': async (e, text) => { // baixa a voz na 1ª vez (avisando o progresso) e devolve o áudio
+  'tts:say': async (e, text, slow) => { // baixa a voz na 1ª vez (avisando o progresso) e devolve o áudio
     const v = tts.pick(S().voice.ttsVoice, S().lang);
     if (!v) throw new Error('sem voz neste idioma');
     if (!tts.have(v)) await tts.install(v, p => send('ttsProgress', p));
-    return tts.say(String(text || '').slice(0, 2000), v, S().voice.ttsRate);
+    const k = Math.min(1.6, Math.max(1, +slow || 1)); // Hana sem voz feminina do Windows: fala mais devagar para tocar mais rápido (mais aguda) sem acelerar
+    return tts.say(String(text || '').slice(0, 2000), v, S().voice.ttsRate / k);
   },
   'tts:have': () => tts.have(tts.pick(S().voice.ttsVoice, S().lang)),
   'tts:install': () => { const v = tts.pick(S().voice.ttsVoice, S().lang); return v ? tts.install(v, p => send('ttsProgress', p)) : Promise.reject(new Error('sem voz neste idioma')); },

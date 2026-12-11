@@ -809,7 +809,8 @@ const opt = (title, desc, control, col) => h('div', { class: 'opt' + (col ? ' co
 const get = key => key.split('.').reduce((o, k) => o?.[k], S);
 function sw(key, after) { const b = h('button', { class: 'switch', role: 'switch', 'aria-checked': String(!!get(key)) }); b.onclick = async () => { const on = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', String(on)); try { await set(key, on); after?.(on); } catch { b.setAttribute('aria-checked', String(!on)); } }; return b; }
 const LANG_OPTS = [['pt', 'Português'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano']];
-const VOICE_OF = { pt: [['jeff', 'Jeff'], ['faber', 'Faber'], ['cadu', 'Cadu']], en: [['ryan', 'Ryan']], es: [['davefx', 'Dave']], fr: [['tom', 'Tom']], de: [['thorsten', 'Thorsten']], it: [['paola', 'Paola']] };
+const HANA = ['hana', 'Hana ✿ fofa (anime)'];
+const VOICE_OF = { pt: [['jeff', 'Jeff'], ['faber', 'Faber'], ['cadu', 'Cadu'], HANA], en: [['ryan', 'Ryan'], HANA], es: [['davefx', 'Dave'], HANA], fr: [['tom', 'Tom'], HANA], de: [['thorsten', 'Thorsten'], HANA], it: [['paola', 'Paola'], HANA] };
 // aviso quando a voz escolhida não fala o idioma: o Nyx fica mudo
 function voiceWarn() {
   const el = h('p', { class: 'ai-note warn-note', role: 'status', style: { display: 'none' } }, h('b', {}, '⚠ '), 'Esta língua não tem suporte para a voz escolhida. O Nyx vai ficar mudo.');
@@ -1043,7 +1044,7 @@ const SET_VIEWS = {
       h('h3', { style: { margin: '14px 0 4px', fontSize: '13px', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.8px' } }, 'A voz do Nyx'),
       opt('Falar em voz alta', 'O fantasma (ou a ilha) lê as respostas. No chat, toque em “ouvir” em qualquer resposta.', sw('mascot.tts')),
       opt('Tipo de voz', 'Natural: voz neural que roda no seu PC (baixa ~85 MB uma vez, nada sai da máquina). Windows: a voz do sistema, mais robótica.', seg('voice.ttsEngine', [['neural', 'Natural'], ['windows', 'Windows']], () => go('settings:voice'))),
-      opt('Voz', null, seg('voice.ttsVoice', VOICE_OF[S.lang] || VOICE_OF.pt)),
+      opt('Voz', 'Hana: voz fofa de garota de anime, aguda e animada (usa a voz feminina do Windows no seu idioma).', seg('voice.ttsVoice', VOICE_OF[S.lang] || VOICE_OF.pt)),
       voiceWarn(),
       opt('Velocidade da fala', null, range('voice.ttsRate', 0.7, 1.4, 0.05, v => v.toFixed(2) + '×')),
       opt('Ouvir exemplo', null, h('button', { class: 'btn', html: icon('play', 15) + 'Ouvir', onclick: async e => {
@@ -1055,7 +1056,7 @@ const SET_VIEWS = {
       } })),
       h('h3', { style: { margin: '14px 0 4px', fontSize: '13px', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.8px' } }, 'Ouvido (comandos de voz)'),
       opt('Comandos de voz', 'Fale com o fantasma ou pela ilha. Reconhecimento 100% no seu PC (Whisper).', sw('voice.enabled')),
-      opt('Idioma', 'O mesmo do app: trocar aqui muda também a interface, a ilha e o mascote. "Detectar" reconhece qualquer língua na voz.', (() => { const g = seg('voice.lang', [...LANG_OPTS, ['auto', 'Detectar']]); [...g.children].slice(0, -1).forEach(b => b.setAttribute('translate', 'no')); return g; })()),
+      opt('Idioma', 'O mesmo do app: trocar aqui muda também a interface, a ilha e o mascote. "Detectar" reconhece qualquer língua na voz.', (() => { const g = seg('voice.lang', [...LANG_OPTS, ['auto', 'Detectar']]); [...g.children].slice(0, -1).forEach(b => b.setAttribute('translate', 'no')); return g; })(), true), // botões embaixo: lado a lado espremiam o texto
       opt('Precisão', 'Rápido ≈ 75 MB; Preciso ≈ 250 MB e mais lento. Baixa uma vez só.', seg('voice.model', [['whisper-base', 'Rápido'], ['whisper-small', 'Preciso']])),
       opt('Testar agora', 'Fale algo depois de tocar.', h('button', { class: 'btn', html: icon('mic', 15) + 'Testar', onclick: async e => { const bt = e.currentTarget; const ta = h('textarea'); await voiceInto(ta, bt); if (ta.value) toast('Entendi', '“' + ta.value + '”'); bt.innerHTML = icon('mic', 15) + 'Testar'; } })));
   },

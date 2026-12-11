@@ -53,7 +53,7 @@ const ENUMS = {
   lang: ['pt', 'en', 'es', 'fr', 'de', 'it'],
   'ai.ccModel': ['haiku', 'sonnet', 'opus'],
   'voice.ttsEngine': ['neural', 'windows'],
-  'voice.ttsVoice': ['faber', 'cadu', 'jeff', 'ryan', 'davefx', 'tom', 'thorsten', 'paola'],
+  'voice.ttsVoice': ['faber', 'cadu', 'jeff', 'ryan', 'davefx', 'tom', 'thorsten', 'paola', 'hana'],
   'weather.unit': ['C', 'F'],
 };
 const RANGES = { 'theme.radius': [4, 32], 'theme.scale': [0.85, 1.25], 'theme.motion': [0, 2], 'island.y': [0, 60], 'island.width': [0.8, 1.4], 'mascot.size': [0.6, 1.8], 'voice.ttsRate': [0.7, 1.4], 'extras.breakMin': [15, 120], 'weather.lat': [-90, 90], 'weather.lon': [-180, 180] };
