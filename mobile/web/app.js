@@ -1,6 +1,6 @@
 // Nyx no Android: Início, Conversar, Proteção, Espaço e Recursos (+ Ajustes e Como usar na engrenagem).
 // Sem ilha nem mascote (só existem no PC). Tudo o que é guardado passa pelo plugin nativo Vault (cifrado no Keystore).
-const APP_VERSION = '1.1.1';
+const APP_VERSION = '1.1.2';
 const REPO = 'Gustav4k/Nyx';
 const CAP = window.Capacitor;
 const native = !!CAP?.isNativePlatform?.();
@@ -32,7 +32,7 @@ const PROV = {
   cerebras: { name: 'Cerebras', base: 'https://api.cerebras.ai/v1', url: 'https://cloud.cerebras.ai' },
   gemini: { name: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai', url: 'https://aistudio.google.com/apikey' },
   openrouter: { name: 'OpenRouter', base: 'https://openrouter.ai/api/v1', url: 'https://openrouter.ai/keys' },
-  anthropic: { name: 'Anthropic (Claude)', anthropic: true, model: 'claude-opus-5-5', url: 'https://console.anthropic.com/settings/keys' },
+  anthropic: { name: 'Anthropic (Claude)', anthropic: true, model: 'claude-haiku-5-5', url: 'https://console.anthropic.com/settings/keys' },
   openai: { name: 'OpenAI', base: 'https://api.openai.com/v1', url: 'https://platform.openai.com/api-keys' },
   deepseek: { name: 'DeepSeek', base: 'https://api.deepseek.com/v1', url: 'https://platform.deepseek.com/api_keys' },
   mistral: { name: 'Mistral', base: 'https://api.mistral.ai/v1', url: 'https://console.mistral.ai/api-keys' },
@@ -99,6 +99,21 @@ function setGauge(id, pct, label) {
 const growBar = (el, pct) => requestAnimationFrame(() => requestAnimationFrame(() => { el.style.width = Math.max(0, Math.min(100, pct)) + '%'; }));
 
 // ---------- IA ----------
+// Limites de tempo: antes não havia nenhum, e um pedido pendurado deixava a conversa "pensando" para sempre.
+// shortcut: o fetch nativo do Capacitor não aceita cancelar; o pedido que estourou o tempo é só ignorado
+const withTimeout = (promise, ms, msg) => Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+// modelos rápidos conhecidos por serviço (o 1º que existir na conta); se nenhum existir, escolhe pelo nome
+const FAST = {
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b'],
+  cerebras: ['llama-3.3-70b', 'llama3.1-8b', 'gpt-oss-120b'],
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
+  openrouter: ['google/gemini-2.5-flash', 'openai/gpt-4o-mini', 'meta-llama/llama-3.3-70b-instruct'],
+  openai: ['gpt-4o-mini', 'gpt-4.1-mini'],
+  deepseek: ['deepseek-chat'], mistral: ['mistral-small-latest', 'mistral-large-latest'], xai: ['grok-3-mini', 'grok-3'],
+  nvidia: ['meta/llama-3.3-70b-instruct', 'meta/llama-3.1-8b-instruct'], together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo'],
+  fireworks: ['accounts/fireworks/models/llama-v3p3-70b-instruct'], sambanova: ['Meta-Llama-3.3-70B-Instruct'], moonshot: ['kimi-latest', 'moonshot-v1-8k'],
+};
+const SLOW = /thinking|reason|preview|exp|r1|o1|o3|deep-research|vision|guard|tts|embed|compound|agent|search|allam/i; // compound (Groq) é um agente que pesquisa na web: lento para conversa
 const modelCache = {};
 async function pickModel(id, key) {
   const p = PROV[id];
@@ -106,12 +121,16 @@ async function pickModel(id, key) {
   if (p.model) return p.model;
   if (p.models) return p.models[0];
   if (modelCache[id]) return modelCache[id];
-  const r = await fetch(p.base + '/models', { headers: { Authorization: 'Bearer ' + key } });
+  const saved = await vget('model:' + id, null); // guardado por 1 dia: não pergunta a lista de modelos a cada mensagem
+  if (saved && Date.now() - saved.at < 864e5) return (modelCache[id] = saved.model);
+  const r = await withTimeout(fetch(p.base + '/models', { headers: { Authorization: 'Bearer ' + key } }), 15000, T('{} não respondeu. Confira a internet ou troque a IA em Ajustes.').replace('{}', p.name));
   if (r.status === 401 || r.status === 403) throw new Error(T('Chave inválida. Confira em Ajustes.'));
   if (!r.ok) throw new Error(p.name + ' ' + T('respondeu') + ' ' + r.status);
-  const list = ((await r.json()).data || []).map(m => String(m.id)).filter(m => CHAT_MODEL.test(m) && !NOT_CHAT.test(m)).sort();
+  const list = ((await r.json()).data || []).map(m => String(m.id)).filter(m => CHAT_MODEL.test(m) && !NOT_CHAT.test(m));
   if (!list.length) throw new Error(T('Nenhum modelo de conversa encontrado. Escreva um em Ajustes.'));
-  return (modelCache[id] = list.find(m => /mini|flash|small|instant|8b|haiku/i.test(m)) || list[0]);
+  const model = (FAST[id] || []).find(m => list.includes(m)) || list.filter(m => !SLOW.test(m)).sort().find(m => /flash|mini|small|instant|turbo|8b|70b|haiku|chat/i.test(m)) || list.filter(m => !SLOW.test(m))[0] || list[0];
+  await vset('model:' + id, { model, at: Date.now() });
+  return (modelCache[id] = model);
 }
 async function askAI(history) {
   const id = S.provider, p = PROV[id], key = await vget('key:' + id, '');
@@ -119,16 +138,20 @@ async function askAI(history) {
   if (!key) throw new Error(T('Falta a chave de API. Vá em Ajustes.'));
   const system = `Você é o Nyx, um assistente pessoal no celular. Hoje é ${new Date().toLocaleString(LOC())}. Responda no idioma do usuário (${S.lang}), de forma curta, clara e amigável.`;
   const model = await pickModel(id, key);
+  const slow = T('{} demorou demais para responder (mais de 60 s). Tente de novo ou escolha outra IA em Ajustes; Groq e Cerebras costumam responder em 1 a 2 s.').replace('{}', p.name);
   if (p.anthropic) { // sem SDK aqui: a página do celular não tem empacotador; HTTP direto
-    const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model, max_tokens: 4096, system, messages: history }) });
+    const r = await withTimeout(fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model, max_tokens: 1500, system, messages: history }) }), 60000, slow);
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(r.status === 401 ? T('Chave inválida. Confira em Ajustes.') : 'Anthropic: ' + (j.error?.message || r.status));
     if (j.stop_reason === 'refusal') return T('(O modelo recusou este pedido.)');
     return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   }
-  const r = await fetch(p.base + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, messages: [{ role: 'system', content: system }, ...history] }) });
+  const r = await withTimeout(fetch(p.base + '/chat/completions', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ model, max_tokens: 1500, messages: [{ role: 'system', content: system }, ...history] }) }), 60000, slow);
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(r.status === 401 ? T('Chave inválida. Confira em Ajustes.') : p.name + ': ' + String(j.error?.message || r.status).slice(0, 200));
+  if (!r.ok) {
+    if (r.status === 404 || /model/i.test(j.error?.message || '')) { delete modelCache[id]; await Vault.remove({ key: 'model:' + id }).catch(() => {}); } // modelo saiu de linha: escolhe outro na próxima
+    throw new Error(r.status === 401 ? T('Chave inválida. Confira em Ajustes.') : p.name + ': ' + String(j.error?.message || r.status).slice(0, 200));
+  }
   return j.choices?.[0]?.message?.content || '';
 }
 
@@ -299,7 +322,8 @@ VIEWS.space = async (v, autostart) => {
 let chat = [];
 VIEWS.chat = async v => {
   v.classList.add('chat');
-  const list = h('div', { class: 'msgs' }), typing = h('div', { class: 'typing', hidden: true }, h('i'), h('i'), h('i'), h('span', {}, T('Nyx está pensando…')));
+  const list = h('div', { class: 'msgs' }), thinkTxt = h('span', {}, T('Nyx está pensando…')), stopB = h('button', { class: 'btn sm ghost' }, T('Parar'));
+  const typing = h('div', { class: 'typing', hidden: true }, h('i'), h('i'), h('i'), thinkTxt, stopB);
   const paint = () => {
     list.replaceChildren(...(chat.length ? chat.map(m => h('div', { class: 'msg' + (m.role === 'user' ? ' user' : '') }, h('div', { class: 'bub' + (m.err ? ' err' : ''), html: m.role === 'user' ? esc(m.content).replace(/\n/g, '<br>') : md(m.content) })))
       : [h('div', { class: 'empty', html: icon('chat', 34) + '<div>' + esc(T('Pergunte qualquer coisa ao Nyx.')) + '</div>' })]));
@@ -312,8 +336,12 @@ VIEWS.chat = async v => {
     const text = box.value.trim(); if (!text || sendB.disabled) return;
     box.value = ''; box.oninput(); chat.push({ role: 'user', content: text }); paint();
     sendB.disabled = true; typing.hidden = false;
-    try { chat.push({ role: 'assistant', content: await askAI(chat.filter(m => !m.err).slice(-20).map(({ role, content }) => ({ role, content }))) }); }
+    const t0 = Date.now(), tick = setInterval(() => { thinkTxt.textContent = T('Nyx está pensando…') + ' ' + Math.round((Date.now() - t0) / 1000) + ' s'; }, 1000);
+    thinkTxt.textContent = T('Nyx está pensando…');
+    const stopped = new Promise((_, rej) => { stopB.onclick = () => rej(new Error(T('Parado. Pode mandar de novo.'))); });
+    try { chat.push({ role: 'assistant', content: await Promise.race([askAI(chat.filter(m => !m.err).slice(-20).map(({ role, content }) => ({ role, content }))), stopped]) }); }
     catch (e) { chat.push({ role: 'assistant', content: e.message || String(e), err: true }); }
+    clearInterval(tick); stopB.onclick = null;
     sendB.disabled = false; typing.hidden = true; chat = chat.slice(-60); await vset('chat', chat); paint();
   };
   const newB = h('button', { class: 'btn sm ghost', style: { justifySelf: 'start', margin: '0 14px 6px' }, onclick: async () => { chat = []; await vset('chat', chat); paint(); } }, T('Nova conversa'));

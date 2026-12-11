@@ -61,3 +61,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 .rps { display: flex; gap: 8px; margin-top: 8px; }
 .rps button { font-size: 22px; line-height: 1; padding: 8px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--acc, #4c8dff) 50%, transparent); background: color-mix(in srgb, var(--acc, #4c8dff) 22%, transparent); cursor: pointer; transition: transform .15s; }
 .rps button:hover { transform: translateY(-2px) scale(1.06); }
+
+/* confete no mortal e na comemoração */
+.confetti { position: absolute; top: 28%; width: 7px; height: 11px; border-radius: 2px; opacity: 0; animation: confetti calc(1.5s * var(--motion, 1)) cubic-bezier(.2, .7, .3, 1) forwards; }
+@keyframes confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 35% { opacity: 1; transform: translate(calc(var(--dx) * .6), -70px) rotate(calc(var(--rot) * .4)); } 100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--rot)); } }

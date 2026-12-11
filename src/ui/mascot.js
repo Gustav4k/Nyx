@@ -65,7 +65,8 @@
   function setCapture(on) { if (on !== capturing) { capturing = on; nyx.call('mouse', on); } }
   addEventListener('mousemove', e => {
     mouse = { x: e.clientX, y: e.clientY };
-    if (dragging) { p.x = e.clientX - dragging.dx; p.y = e.clientY - dragging.dy; keepIn(p); dragging.moved ||= Math.hypot(e.clientX - dragging.sx, e.clientY - dragging.sy) > 5; drag.push([performance.now(), p.x, p.y]); if (drag.length > 6) drag.shift(); return; }
+    if (dragging && !(e.buttons & 1)) { endDrag(); return; } // o botão já foi solto (a soltura se perdeu): larga o mascote em vez de ele grudar na setinha
+    if (dragging) { p.x = e.clientX - dragging.dx; p.y = e.clientY - dragging.dy; keepIn(p); ghost.style.transform = `translate3d(${p.x.toFixed(2)}px, ${p.y.toFixed(2)}px, 0)`; dragging.moved ||= Math.hypot(e.clientX - dragging.sx, e.clientY - dragging.sy) > 5; drag.push([performance.now(), p.x, p.y]); if (drag.length > 6) drag.shift(); return; }
     if (hitGhost(e.clientX, e.clientY) && !e.buttons) pet(e);
     setCapture(hitGhost(e.clientX, e.clientY) || (bubble.classList.contains('on') && inside(bubble, e.clientX, e.clientY, 6)));
   });
@@ -74,19 +75,23 @@
     dragging = { dx: e.clientX - p.x, dy: e.clientY - p.y, sx: e.clientX, sy: e.clientY, moved: false }; drag = []; thrown = false;
     ghost.classList.add('drag'); p.vx = p.vy = 0;
   });
-  addEventListener('mouseup', () => {
+  addEventListener('mouseup', () => endDrag());
+  addEventListener('blur', () => { if (dragging) endDrag(true); }); // trocou de janela no meio do arrasto
+  addEventListener('mouseleave', () => { if (dragging) endDrag(true); });
+  function endDrag(quiet) {
     if (!dragging) return;
+    if (quiet) dragging.moved = true; // nunca vira clique (não abre o balão)
     const moved = dragging.moved; dragging = null; ghost.classList.remove('drag');
     // soltou com velocidade: sai voando e quica nas bordas
     const a = drag[0], b = drag.at(-1), dt = a && b ? (b[0] - a[0]) / 1000 : 0;
-    if (moved && dt > 0.01 && performance.now() - b[0] < 80) {
+    if (moved && !quiet && dt > 0.01 && performance.now() - b[0] < 80) {
       const vx = (b[1] - a[1]) / dt, vy = (b[2] - a[2]) / dt;
       if (Math.hypot(vx, vy) > 900) { thrown = true; p.vx = clamp(vx, -4000, 4000); p.vy = clamp(vy, -4000, 4000); body.setMood('alert'); say(pick(T_THROW), { ms: 2500 }); return; }
     }
     if (moved) { home.x = p.x; home.y = p.y; target = { ...home }; localStorage.setItem('nyx-pos', JSON.stringify(home)); body.bump(0.6); }
     else if (chase) { chase = null; target = { ...home }; body.setMood('done'); body.trick('dizzy'); hearts(); say(tx('Ah, me pegou! Você é rápido!'), { ms: 3500 }); setTimeout(() => body.mood === 'done' && body.setMood('idle'), 2500); }
     else toggleAsk();
-  });
+  }
   function land() {
     thrown = false; p.vx = p.vy = 0; home.x = p.x; home.y = p.y; target = { ...home }; localStorage.setItem('nyx-pos', JSON.stringify(home));
     body.setMood('idle'); body.trick('dizzy'); say(pick(T_LAND), { ms: 3000 });
@@ -107,6 +112,24 @@
   // rodinha do mouse em cima dele: cócegas
   let tickCool = 0;
   ghost.addEventListener('wheel', e => { if (!hitGhost(e.clientX, e.clientY) || performance.now() < tickCool) return; tickCool = performance.now() + 1500; lastPlay = Date.now(); body.trick('tickle'); body.bump(0.5); say(pick(T_TICKLE), { ms: 2000 }); }, { passive: true });
+  // truques: sem repetir o mesmo seguido; mortal e comemoração soltam confete, o susto faz "Bu!"
+  const TRICKS = ['jump', 'flip', 'spin', 'dance', 'boo', 'tada', 'wave'];
+  let lastTrick = '';
+  const nextTrickName = () => { let n; do n = pick(TRICKS); while (n === lastTrick); return (lastTrick = n); };
+  function doTrick(n, talkAfter) {
+    body.trick(n);
+    if (n === 'boo') { setTimeout(() => { body.setMood('alert'); say(tx('Bu! 👻'), { ms: 1800 }); setTimeout(() => body.mood === 'alert' && body.setMood('idle'), 700); }, 500); return; }
+    if (n === 'flip' || n === 'tada') setTimeout(confetti, n === 'flip' ? 750 : 900);
+    if (talkAfter) setTimeout(() => say(pick(T_TRICK), { ms: 2500 }), n === 'dance' ? 600 : 1000);
+  }
+  function confetti() {
+    const colors = ['#ff6fa5', '#ffd166', '#4c8dff', '#3ddc84', '#b388ff'];
+    for (let i = 0; i < 18; i++) {
+      const el = h('span', { class: 'confetti', style: { left: 20 + Math.random() * 60 + '%', background: colors[i % colors.length], animationDelay: Math.random() * 0.15 + 's' } });
+      el.style.setProperty('--dx', (Math.random() - 0.5) * 140 + 'px'); el.style.setProperty('--rot', Math.random() * 720 - 360 + 'deg');
+      $('#hearts').append(el); setTimeout(() => el.remove(), 1800);
+    }
+  }
   function hearts() {
     for (let i = 0; i < 6; i++) {
       const el = h('span', { class: 'heart', style: { left: 30 + Math.random() * 40 + '%', animationDelay: i * 0.12 + 's' } }, '♥');
@@ -117,9 +140,9 @@
   let musicOn = false;
   function idleTrick(now) {
     nextTrick = now + (musicOn ? 14000 : 45000 + Math.random() * 55000);
-    const name = musicOn ? 'dance' : pick(['jump', 'spin', 'wave', 'nod', 'dance', 'look']);
+    const name = musicOn ? 'dance' : pick(['jump', 'flip', 'spin', 'wave', 'dance', 'look', 'boo', 'tada']);
     if (name === 'look') { let i = 0; const lk = setInterval(() => { body.look(i % 2 ? 0.9 : -0.9, 0.2); if (++i > 3) { clearInterval(lk); body.look(0, 0); } }, 450); return; }
-    body.trick(name);
+    doTrick(name, false);
     if (name === 'dance' && musicOn && Math.random() < 0.3) say(pick(T_MUSIC), { ms: 2500 });
   }
   // dicas do dia a dia (alarme, lembretes, tarefas, clima, pausas): no máximo uma a cada ~15 min
@@ -133,7 +156,7 @@
   $('#bfun').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const k = b.dataset.fun; lastPlay = Date.now();
-    if (k === 'trick') { const n = pick(['jump', 'spin', 'dance', 'wave']); body.trick(n); say(pick(T_TRICK), { ms: 2500 }); }
+    if (k === 'trick') { const n = nextTrickName(); doTrick(n, true); }
     else if (k === 'joke') { body.trick('nod'); say(joke(), { ms: 9000 }); }
     else if (k === 'coin') { body.trick('spin'); setTimeout(() => say(Math.random() < 0.5 ? L_HEADS : L_TAILS, { ms: 3000 }), 900); }
     else if (k === 'chase') { close(); chase = { until: performance.now() + 20000 }; body.setMood('alert'); body.trick('jump'); say(tx('Tenta me pegar! Você tem 20 segundos!'), { ms: 3000 }); setTimeout(() => body.mood === 'alert' && body.setMood('idle'), 1500); }

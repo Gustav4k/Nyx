@@ -160,7 +160,7 @@ function afterSetting(key) {
   if (top === 'hotkeys' || top === 'voice' || key === 'perms.mic' || key === 'logins.enabled') registerKeys();
   if (key === 'startup') applyStartup();
   if (key === 'lang') { // ouvido e voz acompanham o idioma
-    const l = S().lang; store.setSetting('voice.lang', l);
+    const l = S().lang; if (S().voice.lang !== 'auto') store.setSetting('voice.lang', l); // "Detectar" continua detectando
     store.setSetting('voice.ttsVoice', tts.pick(S().voice.ttsVoice, l) || S().voice.ttsVoice);
     buildTray();
   }
@@ -702,7 +702,12 @@ setInterval(() => { try { toolsTick(); } catch (e) { console.error('recursos', e
 const API = {
   boot: () => ({ settings: publicSettings(), live, chats: store.get().chats, connectors: store.get().connectors, skills: store.get().skills, history: store.get().history, platform: process.platform, user: os.userInfo().username, home: os.homedir() }),
   'island:off': () => { store.setSetting('island.enabled', false); afterSetting('island.enabled'); notify('Ilha desligada', 'Para ligar de novo: Ajustes → Ilha dinâmica, ou o ícone do Nyx perto do relógio.'); },
-  'settings:set': (e, key, value) => { const v = store.setSetting(key, value); afterSetting(key); return v; },
+  'settings:set': (e, key, value) => {
+    const v = store.setSetting(key, value);
+    // um idioma só: escolher a língua na Voz também troca o app (e a ilha e o mascote), e vice-versa; "Detectar" vale só para a voz
+    if (key === 'voice.lang' && v !== 'auto' && S().lang !== v) { store.setSetting('lang', v); afterSetting('lang'); }
+    afterSetting(key); return v;
+  },
   // vários de uma vez (ex.: "Surpreenda-me" do mascote): as telas recebem um aviso só, com tudo já trocado
   'settings:many': (e, pairs) => {
     if (!Array.isArray(pairs) || !pairs.length || pairs.length > 20) throw new Error('ajustes inválidos');

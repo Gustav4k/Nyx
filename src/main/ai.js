@@ -52,6 +52,15 @@ async function listModels(provider) {
 
 // modelo vazio = escolhe um sozinho na lista do provedor (nomes padrão saem de linha com frequência)
 // lista de modelos guardada por 1 h: antes cada mensagem buscava a lista de novo (uma ida e volta a mais antes de responder)
+const FAST = {
+  groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b'],
+  cerebras: ['llama-3.3-70b', 'llama3.1-8b', 'gpt-oss-120b'],
+  gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
+  openrouter: ['google/gemini-2.5-flash', 'openai/gpt-4o-mini', 'meta-llama/llama-3.3-70b-instruct'],
+  openai: ['gpt-4o-mini', 'gpt-4.1-mini'], deepseek: ['deepseek-chat'], mistral: ['mistral-small-latest'], xai: ['grok-3-mini'],
+  nvidia: ['meta/llama-3.3-70b-instruct'], together: ['meta-llama/Llama-3.3-70B-Instruct-Turbo'], sambanova: ['Meta-Llama-3.3-70B-Instruct'],
+};
+const SLOW = /thinking|reason|preview|exp|r1|o1|o3|deep-research|vision|guard|tts|embed|compound|agent|search|allam/i;
 const modelCache = new Map();
 async function pickModel(provider) {
   const s = store.get().settings.ai;
@@ -61,7 +70,9 @@ async function pickModel(provider) {
   if (c && Date.now() - c.at < 3600e3) return c.model;
   const list = await listModels(provider);
   if (!list.length) throw new Error('Nenhum modelo de conversa encontrado em ' + PROVIDERS[provider].name + '. Escolha um nos ajustes.');
-  const model = list.find(m => /mini|flash|small|instant|8b|haiku/i.test(m)) || list[0];
+  // modelos rápidos conhecidos primeiro; nunca agentes/raciocínio lentos (ex.: "compound-beta-mini" da Groq pesquisa na web e demora)
+  const ok = list.filter(m => !SLOW.test(m));
+  const model = (FAST[provider] || []).find(m => list.includes(m)) || ok.find(m => /flash|mini|small|instant|turbo|8b|70b|haiku|chat/i.test(m)) || ok[0] || list[0];
   modelCache.set(provider, { model, at: Date.now() });
   return model;
 }

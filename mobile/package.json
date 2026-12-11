@@ -1,6 +1,6 @@
 {
   "name": "nyx-android",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "Nyx para Android (conversa, Recursos, Ajustes e Como usar; sem ilha nem mascote)",
   "scripts": { "apk": "node build-apk.js" },

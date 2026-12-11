@@ -1055,7 +1055,7 @@ const SET_VIEWS = {
       } })),
       h('h3', { style: { margin: '14px 0 4px', fontSize: '13px', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.8px' } }, 'Ouvido (comandos de voz)'),
       opt('Comandos de voz', 'Fale com o fantasma ou pela ilha. Reconhecimento 100% no seu PC (Whisper).', sw('voice.enabled')),
-      opt('Idioma', null, (() => { const g = seg('voice.lang', [...LANG_OPTS, ['auto', 'Detectar']]); [...g.children].slice(0, -1).forEach(b => b.setAttribute('translate', 'no')); return g; })()),
+      opt('Idioma', 'O mesmo do app: trocar aqui muda também a interface, a ilha e o mascote. "Detectar" reconhece qualquer língua na voz.', (() => { const g = seg('voice.lang', [...LANG_OPTS, ['auto', 'Detectar']]); [...g.children].slice(0, -1).forEach(b => b.setAttribute('translate', 'no')); return g; })()),
       opt('Precisão', 'Rápido ≈ 75 MB; Preciso ≈ 250 MB e mais lento. Baixa uma vez só.', seg('voice.model', [['whisper-base', 'Rápido'], ['whisper-small', 'Preciso']])),
       opt('Testar agora', 'Fale algo depois de tocar.', h('button', { class: 'btn', html: icon('mic', 15) + 'Testar', onclick: async e => { const bt = e.currentTarget; const ta = h('textarea'); await voiceInto(ta, bt); if (ta.value) toast('Entendi', '“' + ta.value + '”'); bt.innerHTML = icon('mic', 15) + 'Testar'; } })));
   },

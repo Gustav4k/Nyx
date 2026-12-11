@@ -265,7 +265,13 @@ const Nyx3D = (() => {
       const tg = new T.Mesh(new T.CircleGeometry(0.04, 24, Math.PI, Math.PI), pinkMat); tg.position.set(0, -0.028, 0.002); tg.scale.y = 0.8; faceMesh.add(tg);
     } else if (faceStyle === 'cat') { for (const sd of [-1, 1]) { const a = arc(0.03, 0.011); a.position.x = sd * 0.03; faceMesh.add(a); } }
     else if (faceStyle === 'calm') { const l = new T.Mesh(new T.CapsuleGeometry(0.011, 0.06, 6, 12), eyeMat); l.rotation.z = Math.PI / 2; faceMesh.add(l); }
-    else if (faceStyle === 'tongue') { faceMesh.add(arc(0.06, 0.014)); const tg = new T.Mesh(new T.SphereGeometry(1, 20, 12), pinkMat); tg.scale.set(0.028, 0.034, 0.012); tg.position.set(0.012, -0.075, 0.004); faceMesh.add(tg); }
+    else if (faceStyle === 'tongue') { // língua de desenho: "U" rosa saindo por baixo do sorriso, com a linha do meio
+      faceMesh.add(arc(0.06, 0.014));
+      const tg = new T.Group(); tg.position.set(0.016, -0.06, -0.002); faceMesh.add(tg);
+      const tShape = new T.Shape(); tShape.moveTo(-0.034, 0.008); tShape.lineTo(-0.034, -0.02); tShape.absarc(0, -0.02, 0.034, Math.PI, 0, false); tShape.lineTo(0.034, 0.008); tShape.lineTo(-0.034, 0.008);
+      tg.add(new T.Mesh(new T.ShapeGeometry(tShape, 16), pinkMat));
+      const line = new T.Mesh(new T.PlaneGeometry(0.005, 0.034), new T.MeshBasicMaterial({ color: 0xd94a7a })); line.position.set(0, -0.02, 0.001); tg.add(line);
+    }
     else if (faceStyle === 'kawaii') { const a = arc(0.035, 0.011); faceMesh.add(a); }
     else if (faceStyle === 'wow') { const o = new T.Mesh(new T.SphereGeometry(1, 18, 12), eyeMat); o.scale.set(0.04, 0.05, 0.012); faceMesh.add(o); }
     const mouthO = new T.Mesh(new T.SphereGeometry(1, 16, 12), eyeMat); mouthO.scale.set(0.035, 0.045, 0.012); mouth.add(mouthO); // susto/ouvindo
@@ -287,6 +293,17 @@ const Nyx3D = (() => {
 
     // anel que "escaneia" o corpo, satélites quando trabalha
     const ringMat = new T.MeshBasicMaterial({ color: new T.Color(accent), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false });
+    // enquadramento pelo tamanho real (antenas, orelhas, chapéus e tentáculos incluídos), com folga em cima para
+    // pulos e "pulinhos" e dos lados para dança e bracinhos: antes a câmera era fixa e acessórios altos saíam cortados
+    const box = new T.Box3().setFromObject(root);
+    const frameTop = box.max.y + 0.85, frameBot = box.min.y - 0.34, frameSide = Math.max(-box.min.x, box.max.x) + 0.24;
+    function frameCam(aspect) {
+      if (opt.extras) return; // o herói do Início tem a própria câmera (gira e acompanha o mouse)
+      const tanV = Math.tan(T.MathUtils.degToRad(cam.fov / 2)), cy = (frameTop + frameBot) / 2;
+      const d = Math.max((frameTop - frameBot) / 2 / tanV, frameSide / (tanV * aspect)) * 1.03;
+      cam.position.set(0, cy, d); cam.lookAt(0, cy, 0);
+    }
+    frameCam(1);
     const ring = new T.Mesh(new T.TorusGeometry(0.72, 0.012, 8, 96), ringMat); ring.rotation.x = Math.PI / 2; root.add(ring);
     const sats = [0, 1, 2].map(i => { const m = new T.Mesh(new T.SphereGeometry(0.06, 20, 14), bodyMat); m.visible = false; root.add(m); return m; });
 
@@ -309,7 +326,7 @@ const Nyx3D = (() => {
     const resize = () => {
       const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
       if (w === W && h === H) return; W = w; H = h;
-      renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix();
+      renderer.setSize(w, h, false); cam.aspect = w / h; frameCam(cam.aspect); cam.updateProjectionMatrix();
     };
     const ro = new ResizeObserver(resize); ro.observe(canvas); resize();
 
@@ -317,7 +334,7 @@ const Nyx3D = (() => {
     const st = { mood: 'idle', look: new T.Vector2(), lookT: new T.Vector2(), blink: 0, nextBlink: performance.now() + 2500, bump: 0, bumpV: 0, level: 0, spin: 0, paused: false, t0: performance.now(), facing: 0, facingT: 0, trick: null };
     const pos = geo.attributes.position, base = geo.userData.base;
     let last = performance.now();
-    const faceLook = new T.Vector2();
+    const faceLook = new T.Vector2(), faceDir = new T.Vector3();
 
     function frame(now) {
       if (st.paused) return;
@@ -329,7 +346,7 @@ const Nyx3D = (() => {
       // truques (pulo, giro, dança, aceno, cócegas, tontura): duram pouco e somam ao movimento normal
       let tk = st.trick, tp = 0;
       if (tk) { tp = (now - tk.t0) / tk.ms; if (tp >= 1) { st.trick = tk = null; tp = 0; } }
-      const tn = tk?.name, armMood = tn === 'wave' || tn === 'dance' || tn === 'love' ? 'done' : m;
+      const tn = tk?.name, armMood = ['wave', 'dance', 'love', 'spin', 'tada', 'boo', 'jump', 'flip'].includes(tn) ? 'done' : m;
       for (const f of shape.anim) f(t, armMood);
       // a barra ondula de leve (mais rápido quando trabalha); a gotinha balança como água
       if (shape.wave === 'drop') {
@@ -356,16 +373,41 @@ const Nyx3D = (() => {
       st.facing += (st.facingT - st.facing) * Math.min(1, dt * 5);
       root.rotation.y = (m === 'thinking' ? Math.sin(st.spin) * 0.5 : Math.sin(t * 0.7) * 0.12) + st.facing;
       root.rotation.z = Math.sin(t * 1.3) * 0.04;
-      root.rotation.x = 0;
-      if (tn === 'jump') { const a = Math.sin(tp * Math.PI); root.position.y += a * 0.55; root.scale.y *= 1 + 0.12 * Math.sin(tp * Math.PI * 2); }
-      else if (tn === 'spin') root.rotation.y += (1 - Math.pow(1 - tp, 3)) * Math.PI * 2;
-      else if (tn === 'dance') { root.rotation.z += Math.sin(tp * Math.PI * 8) * 0.22; root.position.y += Math.abs(Math.sin(tp * Math.PI * 8)) * 0.12; root.rotation.y += Math.sin(tp * Math.PI * 4) * 0.35; }
-      else if (tn === 'tickle') { root.rotation.z += Math.sin(tp * 60) * 0.12 * (1 - tp); root.position.y += Math.abs(Math.sin(tp * 30)) * 0.06; }
-      else if (tn === 'dizzy') { root.rotation.z += Math.sin(tp * Math.PI * 6) * 0.25 * (1 - tp); root.rotation.x = Math.cos(tp * Math.PI * 6) * 0.15 * (1 - tp); }
-      else if (tn === 'nod') root.rotation.x = Math.sin(tp * Math.PI * 4) * 0.18 * (1 - tp);
-      else if (tn === 'love') { root.position.y += Math.sin(tp * Math.PI * 3) * 0.05; root.rotation.z += Math.sin(tp * Math.PI * 2) * 0.1; }
+      root.rotation.x = 0; root.position.x = 0;
+      // truques com antecipação, "amassa e estica" e aterrissagem; tudo cabe na folga do enquadramento (frameTop/frameSide)
+      if (tn) {
+        const io = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2, seg = (a, b) => Math.min(1, Math.max(0, (tp - a) / (b - a)));
+        let y = 0, x = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1;
+        const crouch = (k) => { sy *= 1 - 0.2 * k; sx *= 1 + 0.12 * k; y -= 0.04 * k; };
+        if (tn === 'jump') { // agacha, salta esticado dando uma volta no ar, aterrissa amassado
+          const c = Math.sin(seg(0, 0.2) * Math.PI / 2) * (1 - seg(0.2, 0.25)), air = seg(0.22, 0.8), land = Math.sin(seg(0.8, 1) * Math.PI);
+          crouch(c + land * 0.8); y += Math.sin(air * Math.PI) * 0.5; sy *= 1 + 0.08 * Math.sin(air * Math.PI); ry = io(air) * Math.PI * 2;
+        } else if (tn === 'flip') { // mortal para trás
+          const c = Math.sin(seg(0, 0.18) * Math.PI / 2) * (1 - seg(0.18, 0.22)), air = seg(0.2, 0.82), land = Math.sin(seg(0.82, 1) * Math.PI);
+          crouch(c + land); y += Math.sin(air * Math.PI) * 0.42; rx = -io(air) * Math.PI * 2;
+        } else if (tn === 'spin') { // pirueta: sobe um pouco, gira duas vezes e para com um balanço
+          const a = seg(0, 0.85); y += Math.sin(a * Math.PI) * 0.14; ry = io(a) * Math.PI * 4; sy *= 1 + 0.06 * Math.sin(a * Math.PI); rz = Math.sin(seg(0.85, 1) * Math.PI * 2) * 0.08;
+        } else if (tn === 'dance') { // passinho para os lados no ritmo, com pulinhos e rebolado
+          const b = tp * 8; x = Math.sin(tp * Math.PI * 4) * 0.13; y += Math.abs(Math.sin(b * Math.PI)) * 0.13; rz = -Math.sin(tp * Math.PI * 4) * 0.2; ry = Math.sin(tp * Math.PI * 2) * 0.45;
+          sy *= 1 - 0.07 * Math.pow(Math.cos(b * Math.PI), 8); sx *= 1 + 0.05 * Math.pow(Math.cos(b * Math.PI), 8);
+        } else if (tn === 'wave') { // inclina e acena animado
+          const k = Math.sin(seg(0, 0.15) * Math.PI / 2) * (1 - seg(0.85, 1)); rz = 0.14 * k; y += Math.abs(Math.sin(tp * Math.PI * 6)) * 0.04 * k; ry = -0.25 * k;
+        } else if (tn === 'tickle') { const k = 1 - tp; rz = Math.sin(tp * 60) * 0.14 * k; y += Math.abs(Math.sin(tp * 30)) * 0.08 * k; sy *= 1 - 0.06 * Math.abs(Math.sin(tp * 30)) * k; }
+        else if (tn === 'dizzy') { const k = 1 - tp; rz = Math.sin(tp * Math.PI * 6) * 0.25 * k; rx = Math.cos(tp * Math.PI * 6) * 0.15 * k; x = Math.sin(tp * Math.PI * 3) * 0.06 * k; }
+        else if (tn === 'nod') rx = Math.sin(tp * Math.PI * 4) * 0.2 * (1 - tp);
+        else if (tn === 'love') { y += Math.sin(seg(0, 1) * Math.PI) * 0.16; rz = Math.sin(tp * Math.PI * 2) * 0.1; const beat = Math.pow(Math.abs(Math.sin(tp * Math.PI * 5)), 6); sx *= 1 + 0.07 * beat; sy *= 1 + 0.07 * beat; }
+        else if (tn === 'boo') { // se encolhe e cresce de repente: "Bu!"
+          const hide = Math.sin(seg(0, 0.35) * Math.PI / 2) * (1 - seg(0.35, 0.42)), pop = Math.sin(seg(0.38, 1) * Math.PI);
+          crouch(hide * 1.3); sx *= 1 + 0.15 * pop; sy *= 1 + 0.15 * pop; y += 0.06 * pop; rx = -0.15 * pop;
+        } else if (tn === 'tada') { // comemoração: salto com pirueta e braços para cima
+          const c = Math.sin(seg(0, 0.15) * Math.PI / 2) * (1 - seg(0.15, 0.2)), air = seg(0.18, 0.7), land = Math.sin(seg(0.7, 0.85) * Math.PI);
+          crouch(c + land * 0.7); y += Math.sin(air * Math.PI) * 0.45; ry = io(air) * Math.PI * 2; rz = Math.sin(seg(0.85, 1) * Math.PI * 3) * 0.08 * (1 - seg(0.85, 1));
+        }
+        root.position.x = x; root.position.y += y; root.rotation.x = rx; root.rotation.y += ry; root.rotation.z += rz;
+        root.scale.x *= sx; root.scale.z *= sx; root.scale.y *= sy;
+      }
 
-      const front = Math.cos(root.rotation.y) > 0.2; // de costas (giro, truques): esconde o rosto
+      const front = faceDir.set(0, 0, 1).applyEuler(root.rotation).z > 0.2; // de costas (giro, mortal): esconde o rosto
       for (const fp of faceParts) fp.visible = front;
       clearMark.visible = front;
       // olhos seguem o alvo, piscam sozinhos e fecham dormindo
@@ -433,7 +475,7 @@ const Nyx3D = (() => {
       look(x, y) { st.lookT.set(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))); },
       face(a) { st.facingT = a; },
       bump(k = 1) { st.bumpV += 3.2 * k; },
-      trick(name, ms = { jump: 700, spin: 900, dance: 4000, wave: 2200, tickle: 900, dizzy: 1800, nod: 900, love: 2400 }[name] || 1000) { st.trick = { name, ms, t0: performance.now() }; },
+      trick(name, ms = { jump: 1000, flip: 1100, spin: 1300, dance: 4200, wave: 2200, tickle: 900, dizzy: 1800, nod: 900, love: 2400, boo: 1300, tada: 1500 }[name] || 1000) { st.trick = { name, ms, t0: performance.now() }; },
       get busy() { return !!st.trick; },
       level(v) { st.level = Math.max(0, Math.min(1, v)); },
       setAccent(c) { if (c === accent) return; accent = c; scene.environment?.dispose(); scene.environment = makeEnv(renderer, c); ringMat.color.set(c); glowMat.color.set(c); glowMat.emissive.set(c); },
