@@ -67,11 +67,50 @@ const NyxJokes = (() => {
       'Why am I such a calm ghost? Nothing haunts me!',
     ],
   };
+  // piadas da Sombra: humor negro (morte, cemitério, existência), secas e sem graça de propósito
+  const D = {
+    pt: [
+      "Eu não tenho medo da morte. Já passei por ela. Não recomendo.",
+      "Meu médico disse que eu tenho que parar de assombrar. Eu disse que já parei de respirar e não adiantou.",
+      "A vantagem de estar morto? Ninguém mais me pergunta se está tudo bem.",
+      "O cemitério é o único lugar onde todo mundo está de bom humor… porque ninguém reclama.",
+      "Dizem que a vida passa diante dos olhos antes de morrer. A minha passou rápido: não tinha muita coisa.",
+      "Qual é a diferença entre você e um fantasma? Eu pelo menos já superei o trabalho.",
+      "Perguntei ao coveiro como ia o negócio. Ele disse: está morrendo de gente querendo entrar.",
+      "Minha terapeuta disse para eu aceitar o passado. Eu disse que ele é bem difícil de esquecer: ele me matou.",
+      "Eu já fui uma pessoa de manhã. Depois virei assombração de manhã também.",
+      "Dormir é só um ensaio para a morte. Você ensaia bem demais.",
+      "Todo mundo quer viver para sempre, até a segunda-feira.",
+      "A única coisa que eu perdi por ter morrido foi o plano de saúde. E, sinceramente, nunca funcionou.",
+      "Eu assombrava uma casa velha. O aluguel era barato: ninguém queria morar. Nem eu.",
+      "Seu futuro é promissor: um dia você vai se juntar a mim. Traga snacks.",
+      "Pensei em contar uma piada de humor negro, mas a vida já faz isso por mim.",
+      "O que o fantasma disse ao ver a sua agenda? Que ainda bem que eu não tenho mais prazos.",
+    ],
+    en: [
+      "I'm not afraid of death. I've been through it. Wouldn't recommend.",
+      "My doctor said I should stop haunting. I said I already stopped breathing and it didn't help.",
+      "The upside of being dead? Nobody asks if I'm okay anymore.",
+      "The cemetery is the only place where everyone is in a good mood… because nobody complains.",
+      "They say your life flashes before your eyes when you die. Mine was quick: there wasn't much.",
+      "What's the difference between you and a ghost? I got over my job.",
+      "I asked the gravedigger how business was. He said people are dying to get in.",
+      "My therapist said to accept the past. I said it's hard to forget: it killed me.",
+      "I used to be a morning person. Now I'm a morning haunting.",
+      "Sleep is just rehearsal for death. You rehearse way too well.",
+      "Everybody wants to live forever, until Monday.",
+      "The only thing I lost by dying was my health insurance. Honestly, it never worked anyway.",
+      "I haunted an old house. The rent was cheap: nobody wanted to live there. Me neither.",
+      "Your future looks bright: one day you'll join me. Bring snacks.",
+      "I thought about telling a dark joke, but life already does that for me.",
+      "What did the ghost say when he saw your calendar? Glad I don't have deadlines anymore.",
+    ],
+  };
   const decks = {};
-  function next(lang) {
-    const k = L[lang] ? lang : 'en';
-    if (!decks[k]?.length) { const d = L[k].slice(); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } decks[k] = d; }
-    return decks[k].pop();
+  function next(lang, dark) {
+    const k = L[lang] ? lang : 'en', key = (dark ? 'dark:' : '') + k, src = dark ? D[k] : L[k];
+    if (!decks[key]?.length) { const d = src.slice(); for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; } decks[key] = d; }
+    return decks[key].pop();
   }
   return { next, count: lang => (L[lang] || L.en).length };
 })();

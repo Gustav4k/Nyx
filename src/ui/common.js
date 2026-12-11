@@ -25,27 +25,55 @@ const BASES = {
   midnight: { bg: '#070b16', bg2: '#0b1224', surf: 'rgba(17,25,48,.72)', surf2: 'rgba(28,40,74,.55)', line: 'rgba(140,170,255,.13)', text: '#eaf0ff', muted: '#8f9cbf' },
   black: { bg: '#000000', bg2: '#07080b', surf: 'rgba(16,17,22,.82)', surf2: 'rgba(32,34,44,.6)', line: 'rgba(255,255,255,.09)', text: '#f2f4f8', muted: '#8b8f9c' },
   navy: { bg: '#04102e', bg2: '#071a45', surf: 'rgba(12,34,84,.6)', surf2: 'rgba(25,55,120,.45)', line: 'rgba(130,175,255,.16)', text: '#eef3ff', muted: '#93a7d6' },
+  shadow: { bg: '#08090b', bg2: '#101114', surf: 'rgba(24,25,29,.8)', surf2: 'rgba(42,43,50,.6)', line: 'rgba(190,195,210,.1)', text: '#d9dbe1', muted: '#868994' }, // cinza morto (padrão da Sombra)
   graphite: { bg: '#0c0e12', bg2: '#13161c', surf: 'rgba(28,31,39,.8)', surf2: 'rgba(44,48,60,.6)', line: 'rgba(200,210,235,.1)', text: '#eceef3', muted: '#9097a8' },
 };
 const FONTS = { segoe: "'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif", bahnschrift: "Bahnschrift,'Segoe UI',sans-serif", mono: "'Cascadia Code','Cascadia Mono',Consolas,monospace", serif: "Georgia,'Times New Roman',serif", trebuchet: "'Trebuchet MS','Segoe UI',sans-serif" };
 let SET = null;
+// Tema da Sombra: com o mascote sombrio, o visual todo vira preto, cinza e vermelho apagado, a menos que você tenha escolhido outro fundo ou outra cor
+const isShadow = s => s?.mascot?.kind === 'wraith';
+const baseOf = s => isShadow(s) && s.theme.base === 'midnight' ? 'shadow' : s.theme.base;
+const accentOf = s => isShadow(s) && String(s.theme.accent).toLowerCase() === '#4c8dff' ? '#9b2f39' : s.theme.accent;
 const LOC = () => ({ en: 'en-US', es: 'es-ES', fr: 'fr-FR', de: 'de-DE', it: 'it-IT' })[SET?.lang] || 'pt-BR'; // datas e números no formato do idioma
 function applyTheme(s) {
   // idioma: liga a tradução na 1ª vez; se mudar depois, recarrega a tela (os textos originais são em português)
   if (!SET) { if (s.lang && s.lang !== 'pt') window.NyxI18n?.live(s.lang); }
-  else if (SET.lang !== s.lang || ['kind', 'face', 'eyes', 'hat', 'blush', 'texture'].some(k => SET.mascot?.[k] !== s.mascot?.[k])) { // idioma ou mascote novo: recarrega a tela no mesmo lugar
+  else if (SET.lang !== s.lang || ['kind', 'face', 'eyes', 'hat', 'blush', 'texture', 'swear', 'image', 'imageMode', 'persona'].some(k => SET.mascot?.[k] !== s.mascot?.[k])) { // idioma ou mascote novo: recarrega a tela no mesmo lugar
     if (typeof ST !== 'undefined' && ST.route) sessionStorage.setItem('nyxRoute', ST.route + (ST.sub ? ':' + ST.sub : '')); // volta à mesma seção (ex.: Ajustes → Mascote)
     window.nyx.call('reload').catch(() => location.reload()); return; // o principal recarrega (a janela do mascote, aberta pela ilha, ficava em branco com location.reload)
   }
   SET = s;
-  const t = s.theme, b = BASES[t.base] || BASES.midnight, r = document.documentElement.style;
+  const t = s.theme, b = BASES[baseOf(s)] || BASES.midnight, r = document.documentElement.style;
+  document.documentElement.classList.toggle('shadow', isShadow(s));
   r.setProperty('--bg', b.bg); r.setProperty('--bg2', b.bg2); r.setProperty('--surf', b.surf); r.setProperty('--surf2', b.surf2);
   r.setProperty('--line', b.line); r.setProperty('--text', b.text); r.setProperty('--muted', b.muted);
-  r.setProperty('--acc', t.accent); r.setProperty('--radius', t.radius + 'px'); r.setProperty('--font', FONTS[t.font] || FONTS.segoe);
+  r.setProperty('--acc', accentOf(s)); r.setProperty('--radius', t.radius + 'px'); r.setProperty('--font', FONTS[t.font] || FONTS.segoe);
   r.setProperty('--scale', t.scale); r.setProperty('--motion', t.motion || 0.0001);
   document.documentElement.classList.toggle('still', t.motion === 0);
   document.documentElement.classList.toggle('noblur', !t.blur);
   document.documentElement.classList.toggle('glass', !!t.glass);
+}
+// Recorte automático do fundo: pega a cor do fundo na borda da imagem e apaga o que é ligado à borda e parecido com ela.
+// ok = false quando o fundo não é uniforme (nesse caso usa-se a moldura oval).
+function autoCut(src) {
+  const w = src.width, h = src.height, g = src.getContext('2d'), d = g.getImageData(0, 0, w, h), px = d.data, n = w * h;
+  const at = (x, y) => (y * w + x) * 4, ring = [];
+  for (let x = 0; x < w; x += 3) ring.push(at(x, 0), at(x, h - 1)); for (let y = 0; y < h; y += 3) ring.push(at(0, y), at(w - 1, y));
+  const med = c => { const v = ring.map(i => px[i + c]).sort((a, b) => a - b); return v[v.length >> 1]; };
+  const bg = [med(0), med(1), med(2)], tol = 48 * 48;
+  const near = i => { const dr = px[i] - bg[0], dg = px[i + 1] - bg[1], db = px[i + 2] - bg[2]; return dr * dr + dg * dg + db * db <= tol; };
+  const seen = new Uint8Array(n), stack = new Int32Array(n); let sp = 0, seeds = 0, cnt = 0;
+  const push = p => { if (!seen[p] && near(p * 4)) { seen[p] = 1; stack[sp++] = p; cnt++; return 1; } return 0; };
+  for (let x = 0; x < w; x++) { seeds += push(x) + push((h - 1) * w + x); } for (let y = 1; y < h - 1; y++) { seeds += push(y * w) + push(y * w + w - 1); }
+  while (sp) { const p = stack[--sp], x = p % w, y = (p / w) | 0; if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (y > 0) push(p - w); if (y < h - 1) push(p + w); }
+  const frac = cnt / n, ok = frac > 0.1 && frac < 0.88 && seeds > (2 * (w + h)) * 0.55;
+  const out = document.createElement('canvas'); out.width = w; out.height = h; const o = out.getContext('2d'), od = o.createImageData(w, h);
+  for (let p = 0; p < n; p++) {
+    const i = p * 4; od.data[i] = px[i]; od.data[i + 1] = px[i + 1]; od.data[i + 2] = px[i + 2]; od.data[i + 3] = 255;
+    if (seen[p]) od.data[i + 3] = 0;
+    else { const x = p % w, y = (p / w) | 0; if ((x > 0 && seen[p - 1]) || (x < w - 1 && seen[p + 1]) || (y > 0 && seen[p - w]) || (y < h - 1 && seen[p + w])) od.data[i + 3] = 150; } // borda suave
+  }
+  o.putImageData(od, 0, 0); return { canvas: out, ok };
 }
 const dur = ms => ms * (SET?.theme.motion ?? 1);
 

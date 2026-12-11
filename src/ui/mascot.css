@@ -65,3 +65,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: transparent;
 /* confete no mortal e na comemoração */
 .confetti { position: absolute; top: calc(var(--head, 28%) + 6%); width: 7px; height: 11px; border-radius: 2px; opacity: 0; animation: confetti calc(1.5s * var(--motion, 1)) cubic-bezier(.2, .7, .3, 1) forwards; }
 @keyframes confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 35% { opacity: 1; transform: translate(calc(var(--dx) * .6), -70px) rotate(calc(var(--rot) * .4)); } 100% { opacity: 0; transform: translate(var(--dx), 40px) rotate(var(--rot)); } }
+
+/* Sombra (mascote sombrio): balão escuro com borda avermelhada e marcas de raiva no lugar dos corações */
+body.dark { --acc: #b3262f; }
+body.dark #bubble { background: rgba(11, 13, 20, .96); border-color: rgba(190, 40, 52, .55); box-shadow: 0 12px 34px rgba(0, 0, 0, .65), 0 0 0 1px rgba(255, 50, 60, .1) inset; }
+.heart.angry { color: #ff3b3b; text-shadow: 0 2px 8px rgba(255, 30, 30, .6); animation-name: angryUp; }
+@keyframes angryUp { 0% { opacity: 0; transform: translateY(0) scale(.4) rotate(-10deg); } 20% { opacity: 1; transform: translateY(-10px) scale(1.2) rotate(8deg); } 40% { transform: translateY(-22px) scale(1) rotate(-8deg); } 100% { opacity: 0; transform: translateY(-80px) scale(.8) rotate(10deg); } }
+body.dark #zzz span { -webkit-text-stroke-color: #1b1c22; text-shadow: 0 2px 0 #1b1c22, 0 0 12px rgba(255, 255, 255, .15); }
+body.tsun { --acc: #d9467f; }

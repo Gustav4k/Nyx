@@ -350,3 +350,10 @@ table.t tr { transition: background .2s; } table.t tbody tr:hover { background: 
 .daychip .di { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--acc) 22%, transparent); color: var(--acc2); }
 .daychip span.muted { display: block; font-size: 12px; }
 .daychip b { display: block; font-size: 17px; }
+
+/* galeria de imagens do mascote */
+.picgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.pic { display: grid; justify-items: center; gap: 5px; padding: 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--surf2); }
+.pic.on { border-color: var(--acc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 35%, transparent); }
+.pic .thumb { width: 88px; height: 100px; padding: 0; border: 0; border-radius: 10px; cursor: pointer; background: repeating-conic-gradient(#2a2d36 0 25%, #1f2128 0 50%) 50% / 12px 12px; }
+.pic .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }

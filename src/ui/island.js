@@ -5,7 +5,7 @@
   let S = boot.settings, media = boot.live.media, wx = boot.live.weather, act = null, updateOn = !!boot.live.update;
   applyTheme(S);
   const pill = $('#pill');
-  const ava = Nyx3D.create($('#ava'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
+  const ava = Nyx3D.create($('#ava'), { accent: accentOf(S), tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
   $('#bprev').innerHTML = icon('prev', 15); $('#bnext').innerHTML = icon('next', 15);
   $('#xmic').innerHTML = icon('mic', 16); $('#xopen').innerHTML = icon('ghost', 17); $('#xoff').innerHTML = icon('power', 16);
 
@@ -160,5 +160,5 @@
 
   const applyPos = () => { const p = S.island.pos || 'top'; document.body.classList.toggle('at-bottom', p.startsWith('bottom')); document.body.classList.toggle('al-left', p.endsWith('left')); document.body.classList.toggle('al-right', p.endsWith('right')); };
   applyPos();
-  nyx.on('settings', s => { S = s; applyTheme(s); applyPos(); ava.setAccent(s.theme.accent); ava.setTint(s.mascot.color); $('.x-stats').style.display = s.island.stats ? '' : 'none'; clock(); paintWx(); paintMedia(); });
+  nyx.on('settings', s => { S = s; applyTheme(s); applyPos(); ava.setAccent(accentOf(s)); ava.setTint(s.mascot.color); $('.x-stats').style.display = s.island.stats ? '' : 'none'; clock(); paintWx(); paintMedia(); });
 })();

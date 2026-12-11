@@ -7,7 +7,7 @@ const DEFAULTS = {
   settings: {
     theme: { accent: '#4c8dff', base: 'midnight', glass: true, radius: 18, font: 'segoe', scale: 1, motion: 1, particles: true, blur: true },
     island: { enabled: true, hideFullscreen: true, clock24: true, seconds: false, weather: true, music: true, stats: true, y: 8, width: 1, pos: 'top' },
-    mascot: { enabled: true, color: '#f4f6ff', size: 1, talk: true, wander: true, followMouse: true, sleepAtNight: true, tts: false, name: 'Nyx', kind: 'ghost', face: 'smile', eyes: 'round', hat: 'none', blush: false, texture: 'matte', tricks: true },
+    mascot: { enabled: true, color: '#f4f6ff', size: 1, talk: true, wander: true, followMouse: true, sleepAtNight: true, tts: false, name: 'Nyx', kind: 'ghost', face: 'smile', eyes: 'round', hat: 'none', blush: false, texture: 'matte', tricks: true, swear: true, image: '', imageMode: 'cut', persona: 'tsun' },
     extras: { clipboard: false, breaks: false, breakMin: 45 },
     weather: { city: 'Brasília', lat: -15.7797, lon: -47.9297, unit: 'C' },
     ai: { provider: 'claude-code', model: '', effort: 'medium', persona: '', ccModel: 'haiku', customUrl: '', turbo: '' }, // turbo: serviço rápido para a conversa do dia a dia (o Claude Code fica com as tarefas)
@@ -36,7 +36,7 @@ const DEFAULTS = {
 
 // Regras de cada ajuste que a interface pode mudar: tipo igual ao padrão + limites. Nada fora da lista é aceito.
 const ENUMS = {
-  'theme.base': ['midnight', 'black', 'navy', 'graphite'],
+  'theme.base': ['midnight', 'black', 'navy', 'graphite', 'shadow'],
   'theme.font': ['segoe', 'bahnschrift', 'mono', 'serif', 'trebuchet'],
   'ai.provider': ['claude-code', 'anthropic', 'openai', 'gemini', 'groq', 'openrouter', 'deepseek', 'mistral', 'xai', 'nvidia', 'together', 'fireworks', 'cerebras', 'sambanova', 'perplexity', 'cohere', 'huggingface', 'moonshot', 'lmstudio', 'ollama', 'custom'],
   'ai.turbo': ['', 'anthropic', 'openai', 'gemini', 'groq', 'openrouter', 'deepseek', 'mistral', 'xai', 'nvidia', 'together', 'fireworks', 'cerebras', 'sambanova', 'perplexity', 'cohere', 'huggingface', 'moonshot', 'lmstudio', 'ollama', 'custom'],
@@ -44,10 +44,12 @@ const ENUMS = {
   'claude.permissionMode': ['auto', 'acceptEdits', 'plan', 'bypassPermissions', 'default'],
   'voice.model': ['whisper-base', 'whisper-small'],
   'voice.lang': ['pt', 'en', 'es', 'fr', 'de', 'it', 'auto'],
-  'mascot.kind': ['ghost', 'robot', 'cat', 'blob', 'bunny', 'bear', 'alien', 'jelly'],
+  'mascot.kind': ['ghost', 'robot', 'cat', 'blob', 'bunny', 'bear', 'alien', 'jelly', 'wraith', 'picture'],
   'mascot.face': ['smile', 'grin', 'cat', 'calm', 'tongue', 'kawaii', 'wow'],
   'mascot.eyes': ['round', 'happy', 'big', 'sleepy', 'star'],
   'island.pos': ['top', 'top-left', 'top-right', 'bottom', 'bottom-left', 'bottom-right'],
+  'mascot.imageMode': ['cut', 'oval', 'full'],
+  'mascot.persona': ['tsun', 'cute', 'dark'],
   'mascot.texture': ['matte', 'chrome', 'plastic', 'pearl', 'glass', 'velvet', 'holo', 'gold'],
   'mascot.hat': ['none', 'crown', 'tophat', 'halo', 'headphones', 'bow', 'party', 'glasses', 'flower'],
   lang: ['pt', 'en', 'es', 'fr', 'de', 'it'],
@@ -108,6 +110,7 @@ function setSetting(key, value) {
   if (typeof value !== typeof def[last]) throw new Error('tipo errado para ' + key);
   if (typeof value === 'string') {
     value = value.slice(0, key === 'ai.persona' ? 2000 : 400);
+    if (key === 'mascot.image' && value && !/^[a-z0-9]{4,16}$/.test(value)) throw new Error('imagem inválida');
     if (ENUMS[key] && !ENUMS[key].includes(value)) throw new Error('valor inválido para ' + key);
     if ((key === 'theme.accent' || key === 'mascot.color') && !COLOR.test(value)) throw new Error('cor inválida');
     // a chave da API vai para este endereço: só HTTPS (ou HTTP no próprio PC)

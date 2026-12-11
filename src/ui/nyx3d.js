@@ -4,11 +4,11 @@
 const Nyx3D = (() => {
   const T = window.THREE;
 
-  function makeEnv(renderer, accent) {
+  function makeEnv(renderer, accent, dark) {
     const env = new T.Scene();
     // céu em degradê (claro em cima, horizonte azul, chão escuro): é o que faz o cromo parecer espelho e não preto
     const sky = new T.SphereGeometry(9, 32, 16), pos = sky.attributes.position, cols = [];
-    const top = new T.Color(0xc8d8ff), hor = new T.Color(0x2c4a9a), low = new T.Color(0x04060e), c = new T.Color();
+    const top = new T.Color(dark ? 0xb4b8c4 : 0xc8d8ff), hor = new T.Color(dark ? 0x3a3c46 : 0x2c4a9a), low = new T.Color(dark ? 0x030304 : 0x04060e), c = new T.Color();
     for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 9; y > 0 ? c.lerpColors(hor, top, Math.pow(y, 0.7)) : c.lerpColors(hor, low, Math.min(1, -y * 2.2)); cols.push(c.r, c.g, c.b); }
     sky.setAttribute('color', new T.Float32BufferAttribute(cols, 3));
     env.add(new T.Mesh(sky, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
@@ -18,10 +18,10 @@ const Nyx3D = (() => {
     };
     box(7, 1.4, 0xffffff, 3.2, [0, 5.5, 0.5]);   // luz de cima (branca)
     box(1.6, 7, accent, 2.6, [-5.5, 0.3, 1.5]);   // lateral na cor de destaque
-    box(1.6, 7, 0x1838ff, 1.6, [5.5, 0.3, 1]);    // lateral azul profundo
+    box(1.6, 7, dark ? 0x2a2c34 : 0x1838ff, 1.6, [5.5, 0.3, 1]);    // lateral azul profundo
     box(7, 0.5, 0xffffff, 1.8, [0, -1.2, 5.5]);   // filete frontal: brilho na borda
-    box(3, 3, 0x0a1a44, 1, [0, 0, -5.5]);         // fundo
-    box(6, 3, 0x8fb0ff, 1.1, [0, 1.2, 5.5]);      // painel macio atrás da câmera: ilumina a frente
+    box(3, 3, dark ? 0x101114 : 0x0a1a44, 1, [0, 0, -5.5]);         // fundo
+    box(6, 3, dark ? 0x9aa0b0 : 0x8fb0ff, 1.1, [0, 1.2, 5.5]);      // painel macio atrás da câmera: ilumina a frente
     const pm = new T.PMREMGenerator(renderer);
     const tex = pm.fromScene(env, 0.025).texture;
     pm.dispose();
@@ -48,10 +48,13 @@ const Nyx3D = (() => {
   // gotinha e água-viva mantêm o formato próprio (só a textura muda); os outros usam o corpo de fantasminha
   const DROP = (() => { const pts = []; for (let i = 0; i <= 96; i++) { const t = (i / 96) * Math.PI; pts.push([Math.max(0.0001, 0.86 * Math.sin(t) * Math.pow(Math.sin(t / 2), 1.25)), 0.88 * Math.cos(t) + 0.06]); } return pts; })();
   const dropR = y => { for (let i = 1; i < DROP.length; i++) { const [x0, y0] = DROP[i - 1], [x1, y1] = DROP[i]; if (y <= y0 && y >= y1) return x0 + (x1 - x0) * (y0 - y) / (y0 - y1 || 1); } return 0; };
-  const HEADS = { ghost: head(), robot: head(), cat: head(), bunny: head(), bear: head({ es: 0.95 }), alien: head({ es: 1.3, fy: -0.02 }),
+  // Sombra (mascote sombrio): capuz alto e pontudo, manto longo que alarga até a barra rasgada. wrR(y) = raio do manto na altura y.
+  const wrR = y => y >= 0.2 ? 0.46 * (0.55 * Math.sqrt(Math.max(0, 1 - Math.pow(Math.min(1, (y - 0.2) / 0.77), 2))) + 0.45 * (1 - Math.min(1, (y - 0.2) / 0.77))) : 0.46 + 0.3 * Math.pow(Math.min(1, (0.2 - y) / 1.15), 1.35);
+  const HEADS = { picture: { z: () => 0.5, fy: 0, es: 1, top: 0.9, cy: 0 }, wraith: { z: (x, y) => Math.sqrt(Math.max(0, wrR(y) ** 2 - x * x)), fy: 0.18, es: 1, top: 0.97, cy: 0.3 }, ghost: head(), robot: head(), cat: head(), bunny: head(), bear: head({ es: 0.95 }), alien: head({ es: 1.3, fy: -0.02 }),
     blob: { z: (x, y) => Math.sqrt(Math.max(0, dropR(y) ** 2 - x * x)), fy: -0.2, es: 1.18, top: 0.9, cy: -0.25 },
     jelly: { z: sphere(0.62, -0.05), fy: -0.12, es: 1.05, top: 0.57, cy: -0.05 } };
-  function bodyFor(kind, mat, glow) {
+
+  function bodyFor(kind, mat, glow, tint) {
     const parts = [], anim = [];
     if (kind === 'blob') { // gota original: a ponta balança como água; brilho de desenho e bochechas
       const shineMat = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthWrite: false });
@@ -62,6 +65,7 @@ const Nyx3D = (() => {
       dot.position.copy(onFace(-0.25, 0.17, 0.01)); dot.rotation.set(-0.2, -0.4, 0); parts.push(dot);
       return { geo: new T.LatheGeometry(DROP.map(([x, y]) => new T.Vector2(x, y)), 96), parts, anim, wave: 'drop', blush: true };
     }
+    if (kind === 'picture') return { geo: new T.PlaneGeometry(1, 1, 18, 26), parts, anim, wave: 'picture' }; // a imagem entra depois (ver create)
     if (kind === 'jelly') { // água-viva original: domo com borda ondulada e tentáculos
       const pts = [];
       for (let i = 0; i <= 20; i++) { const a = (i / 20) * Math.PI / 2; pts.push(new T.Vector2(Math.max(0.0001, 0.62 * Math.sin(a)), -0.05 + 0.62 * Math.cos(a))); }
@@ -75,6 +79,26 @@ const Nyx3D = (() => {
       }
       anim.push((t, m) => { const k = m === 'working' ? 4 : m === 'sleep' ? 0.8 : 1.8; tents.forEach((g, i) => { g.rotation.z = Math.sin(t * k + i) * 0.18; g.rotation.x = Math.cos(t * k * 0.8 + i * 0.7) * 0.14; }); });
       return { geo: new T.LatheGeometry(pts, 96), parts, anim };
+    }
+    if (kind === 'wraith') { // manto com dobras, barra rasgada e a ponta do capuz caída para o lado
+      const pts = [];
+      for (let i = 0; i <= 72; i++) { const y = 0.97 - (i / 72) * 1.92; pts.push(new T.Vector2(Math.max(0.0001, wrR(y)), y)); }
+      pts.push(new T.Vector2(0.0001, -0.9));
+      const geo = new T.LatheGeometry(pts, 120), q = geo.attributes.position;
+      for (let i = 0; i < q.count; i++) {
+        let x = q.getX(i), y = q.getY(i), z = q.getZ(i); const a = Math.atan2(z, x), low = Math.min(1, Math.max(0, (0.2 - y) / 0.6));
+        const f = 1 + low * (0.055 * Math.sin(a * 7) + 0.03 * Math.sin(a * 3 + 1)); x *= f; z *= f;
+        if (y < -0.66) y -= Math.min(1, (-0.66 - y) / 0.27) * (0.2 * Math.pow(Math.abs(Math.sin(a * 4.5)), 0.8) + 0.06 * Math.abs(Math.sin(a * 9 + 2)));
+        if (y > 0.5) { const u = (y - 0.5) / 0.47; x += 0.15 * u * u; }
+        q.setXYZ(i, x, y, z);
+      }
+      geo.computeVertexNormals();
+      // sombra esfumada do capuz em volta do rosto, pintada no próprio pano (u=0 é a frente; a costura repete nas duas pontas)
+      const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 256, 256);
+      for (const cx of [0, 256]) { g.save(); g.translate(cx, 256 * (1 - 0.3125)); g.scale(1, 1.55); const gr = g.createRadialGradient(0, 0, 4, 0, 0, 36); gr.addColorStop(0, 'rgba(0,0,0,.92)'); gr.addColorStop(0.55, 'rgba(0,0,0,.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(-60, -60, 120, 120); g.restore(); }
+      const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace; tex.wrapS = T.RepeatWrapping; mat.map = tex;
+      return { geo, parts, anim, wave: 'wraith' };
     }
     // bracinhos (como na imagem): cápsulas curtas saindo dos lados, que acenam quando ele fica feliz ou fala
     const arms = [-1, 1].map(sd => {
@@ -210,7 +234,8 @@ const Nyx3D = (() => {
     renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
     const scene = new T.Scene();
     let accent = opt.accent || '#4c8dff';
-    scene.environment = makeEnv(renderer, accent);
+    const darkEnv = opt.kind === 'wraith';
+    scene.environment = makeEnv(renderer, accent, darkEnv);
     const cam = new T.PerspectiveCamera(opt.extras ? 34 : 30, 1, 0.1, 60);
     cam.position.set(0, 0.05, opt.extras ? 6.4 : 4.3); cam.lookAt(0, -0.12, 0);
 
@@ -218,9 +243,11 @@ const Nyx3D = (() => {
     const look = opt.look || {};
     const tex = TEXTURES[look.texture] || TEXTURES.matte, { tint: texTint, ...texProps } = tex;
     const bodyMat = new T.MeshPhysicalMaterial({ color: new T.Color(texTint ?? (opt.tint || '#d8e6ff')), side: T.DoubleSide, ...texProps });
-    const kind = HEADS[opt.kind] ? opt.kind : 'ghost', HD = HEADS[kind];
+    const kind = HEADS[opt.kind] ? opt.kind : 'ghost', HD = HEADS[kind], wr = kind === 'wraith';
+    if (wr) { bodyMat.color.multiplyScalar(texTint ? 0.5 : 0.09); bodyMat.sheen = 1; bodyMat.sheenColor = new T.Color(0x232938); bodyMat.sheenRoughness = 0.7; bodyMat.envMapIntensity = 0.14; bodyMat.roughness = Math.max(bodyMat.roughness, 0.92); } // pano escuro com um brilho frio na borda
     const glowMat = new T.MeshStandardMaterial({ color: new T.Color(accent), emissive: new T.Color(accent), emissiveIntensity: 1.4, roughness: 0.35 });
-    const shape = bodyFor(kind, bodyMat, glowMat);
+    const pic = kind === 'picture'; // mascote de imagem: o corpo é uma imagem animada (sem rosto 3D)
+    const shape = bodyFor(kind, bodyMat, glowMat, opt.tint);
     const geo = shape.geo;
     // barra em ondas macias (como na imagem de referência): 5 lobos arredondados embaixo
     if (shape.hem) { const p = geo.attributes.position;
@@ -229,17 +256,23 @@ const Nyx3D = (() => {
         p.setXYZ(i, x * f, y - 0.06 * k * lobe, z * f); }
       geo.computeVertexNormals(); }
     geo.userData.base = Float32Array.from(geo.attributes.position.array);
-    const body = new T.Mesh(geo, bodyMat); root.add(body);
+    const picMat = new T.MeshBasicMaterial({ transparent: true, side: T.DoubleSide, toneMapped: false, alphaTest: 0.02 }); // cores da imagem sem iluminação 3D
+    const body = new T.Mesh(geo, pic ? picMat : bodyMat); root.add(body);
+    if (pic) body.scale.set(1.2, 2.0, 1); // até a imagem carregar
     for (const x of shape.parts) root.add(x);
 
     const eyeMat = new T.MeshPhysicalMaterial({ color: 0x020308, roughness: 0.18, metalness: 0, clearcoat: 1 });
     const glint = new T.MeshBasicMaterial({ color: 0xffffff });
-    const eyeKind = EYES.includes((opt.look || {}).eyes) ? opt.look.eyes : 'round';
+    const eyeKind = wr ? 'angry' : EYES.includes((opt.look || {}).eyes) ? opt.look.eyes : 'round';
+    if (wr) { eyeMat.color.set(0x9aa4bd); eyeMat.emissive.set(0x2b3045); } // boca e detalhes pálidos sobre o escuro
+    const wEye = new T.MeshBasicMaterial({ color: 0xbfd4ff, toneMapped: false }); // olhos que brilham
     // profundidade de cada estilo: o olho redondo fica um pouco embutido; os finos (^ ^ e estrela) ficam sobre a pele, senão afundam
-    const EYE_Z = eyeKind === 'happy' ? 0.014 : eyeKind === 'star' ? 0.004 : -0.015;
+    const EYE_Z = eyeKind === 'angry' ? 0.03 : eyeKind === 'happy' ? 0.014 : eyeKind === 'star' ? 0.004 : -0.015;
     const eyes = [-1, 1].map(s => {
       const g = new T.Group(), inner = new T.Group(); g.add(inner); g.userData.inner = inner;
-      if (eyeKind === 'happy') { // ^ ^ (olhos fechados de alegria)
+      if (eyeKind === 'angry') { // frestas bravas: o lado de dentro mais baixo
+        inner.add(new T.Mesh(new T.SphereGeometry(1, 24, 12), wEye)); inner.children[0].scale.set(0.115, 0.056, 0.02); g.userData.tilt = s * 0.42;
+      } else if (eyeKind === 'happy') { // ^ ^ (olhos fechados de alegria)
         const a = new T.Mesh(new T.TorusGeometry(0.06, 0.016, 10, 24, Math.PI), eyeMat); a.position.y = -0.02; inner.add(a);
       } else if (eyeKind === 'star') {
         const sh = new T.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.045 : 0.1, a = Math.PI / 2 + i * Math.PI / 5; i ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
@@ -253,13 +286,14 @@ const Nyx3D = (() => {
       g.userData.side = s; root.add(g); return g;
     });
     // personalização (Ajustes → Mascote): expressão da boca, estilo dos olhos, bochechas e acessório
-    const faceStyle = FACES.includes(look.face) ? look.face : 'smile';
+    const faceStyle = wr ? 'frown' : FACES.includes(look.face) ? look.face : 'smile';
     const pinkMat = new T.MeshBasicMaterial({ color: 0xff6f9e });
     // a boca é um grupo que fica encostado na pele, virado para fora (antes ficava um pouco dentro do corpo e sumia de lado)
     const mouth = new T.Group(); root.add(mouth);
     const arc = (r, tube, up = false) => { const m = new T.Mesh(new T.TorusGeometry(r, tube, 10, 28, Math.PI), eyeMat); if (!up) m.rotation.z = Math.PI; return m; };
     const faceMesh = new T.Group(); mouth.add(faceMesh);
-    if (faceStyle === 'smile') faceMesh.add(arc(0.06, 0.014));
+    if (faceStyle === 'frown') faceMesh.add(arc(0.08, 0.012, true)); // linha torta para baixo
+    else if (faceStyle === 'smile') faceMesh.add(arc(0.06, 0.014));
     else if (faceStyle === 'grin') { // sorrisão aberto (D), com língua
       const d = new T.Mesh(new T.CircleGeometry(0.075, 32, Math.PI, Math.PI), eyeMat); faceMesh.add(d);
       const tg = new T.Mesh(new T.CircleGeometry(0.04, 24, Math.PI, Math.PI), pinkMat); tg.position.set(0, -0.028, 0.002); tg.scale.y = 0.8; faceMesh.add(tg);
@@ -277,16 +311,17 @@ const Nyx3D = (() => {
     const mouthO = new T.Mesh(new T.SphereGeometry(1, 16, 12), eyeMat); mouthO.scale.set(0.035, 0.045, 0.012); mouth.add(mouthO); // susto/ouvindo
     // bochechas rosadas em qualquer modelo (a gotinha já vem com as dela)
     const cheeks = [];
-    if (look.blush ?? (faceStyle === 'kawaii' || !!shape.blush)) {
+    if (!pic && !wr && (look.blush ?? (faceStyle === 'kawaii' || !!shape.blush))) {
       const blushMat = new T.MeshBasicMaterial({ color: 0xff7aa8, transparent: true, opacity: 0.65, depthWrite: false });
       for (const sd of [-1, 1]) { const c = new T.Mesh(new T.SphereGeometry(1, 20, 12), blushMat); c.scale.set(0.07, 0.04, 0.01); c.userData.side = sd; root.add(c); cheeks.push(c); }
     }
-    const hat = hatFor(look.hat, kind, HD, glowMat);
+    const hat = pic ? null : hatFor(look.hat, kind, HD, glowMat);
     if (hat) root.add(hat);
     // o rosto é desenhado por cima do corpo: antes, olhos e boca (peças planas numa cabeça curva) afundavam na pele
     // quando o mascote virava. Um "marcador" limpa a profundidade logo antes do rosto; de costas, o rosto some.
+    const voidM = null; // (a Sombra não tem mais o disco preto: o rosto fica sobre o pano, com uma sombra pintada em volta)
     let nose = null; root.traverse(o => { if (o.userData.faceNose) nose = o; });
-    const faceParts = [...eyes, mouth, ...cheeks, ...(nose ? [nose] : []), ...(look.hat === 'glasses' && hat ? [hat] : [])];
+    const faceParts = [...eyes, mouth, ...cheeks, ...(nose ? [nose] : []), ...(voidM ? [voidM] : []), ...(look.hat === 'glasses' && hat ? [hat] : [])];
     const clearMark = new T.Mesh(new T.PlaneGeometry(0.001, 0.001), new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     clearMark.renderOrder = 9; clearMark.frustumCulled = false; clearMark.onBeforeRender = r => r.clearDepth(); root.add(clearMark);
     faceParts.forEach((fp, i) => fp.traverse(o => { if (o.isMesh) o.renderOrder = fp === hat ? 11 : 10; }));
@@ -296,7 +331,7 @@ const Nyx3D = (() => {
     // enquadramento pelo tamanho real (antenas, orelhas, chapéus e tentáculos incluídos), com folga em cima para
     // pulos e "pulinhos" e dos lados para dança e bracinhos: antes a câmera era fixa e acessórios altos saíam cortados
     const box = new T.Box3().setFromObject(root);
-    const frameTop = box.max.y + 0.85, frameBot = box.min.y - 0.34, frameSide = Math.max(-box.min.x, box.max.x) + 0.24;
+    let frameTop = box.max.y + 0.85, frameBot = box.min.y - 0.34, frameSide = Math.max(-box.min.x, box.max.x) + 0.24;
     function frameCam(aspect) {
       if (opt.extras) return; // o herói do Início tem a própria câmera (gira e acompanha o mouse)
       const tanV = Math.tan(T.MathUtils.degToRad(cam.fov / 2)), cy = (frameTop + frameBot) / 2;
@@ -304,6 +339,33 @@ const Nyx3D = (() => {
       cam.position.set(0, cy, d); cam.lookAt(0, cy, 0);
     }
     frameCam(1);
+    const refit = () => { box.setFromObject(root); frameTop = box.max.y + 0.85; frameBot = box.min.y - 0.34; frameSide = Math.max(-box.min.x, box.max.x) + 0.24; frameCam(cam.aspect); };
+    if (pic) { // rosto 3D escondido; a imagem vem do main (cortada ou inteira) e vira textura
+      [...eyes, mouth, ...cheeks].forEach(o => { o.userData.hidden = true; });
+      const mode = look.imageMode || 'cut';
+      if (look.image) window.nyx.call('mascot:data', look.image).then(r => {
+        if (destroyed || !r?.url) return;
+        const img = new Image();
+        img.onload = () => {
+          let src = img;
+          if (mode === 'oval') { // moldura oval esfumada (para imagens com fundo que não dá para recortar)
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+            g.globalCompositeOperation = 'destination-in'; g.save(); g.translate(c.width / 2, c.height / 2); g.scale(1, c.height / c.width);
+            const gr = g.createRadialGradient(0, 0, 0, 0, 0, c.width / 2); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.72, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+            g.fillStyle = gr; g.fillRect(-c.width, -c.width, c.width * 2, c.width * 2); g.restore(); src = c;
+          }
+          if (mode !== 'oval') { // imagem cortada na altura do busto: esfuma a borda de baixo (se ela chegar até o fim da imagem)
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+            const row = g.getImageData(0, c.height - 2, c.width, 1).data; let solid = 0; for (let i = 3; i < row.length; i += 4) if (row[i] > 128) solid++;
+            if (solid > c.width * 0.25) { g.globalCompositeOperation = 'destination-in'; const gr = g.createLinearGradient(0, c.height * 0.84, 0, c.height); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height); src = c; }
+          }
+          const tex = new T.Texture(src); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
+          picMat.map = tex; picMat.needsUpdate = true;
+          const asp = img.width / img.height, H = asp < 0.8 ? 2.6 : 2.0; body.scale.set(Math.min(1.7, H * asp), H, 1); refit(); // imagens altas (corpo inteiro) ficam maiores
+        };
+        img.src = r.url;
+      }).catch(() => {});
+    }
     const ring = new T.Mesh(new T.TorusGeometry(0.72, 0.012, 8, 96), ringMat); ring.rotation.x = Math.PI / 2; root.add(ring);
     const sats = [0, 1, 2].map(i => { const m = new T.Mesh(new T.SphereGeometry(0.06, 20, 14), bodyMat); m.visible = false; root.add(m); return m; });
 
@@ -357,6 +419,24 @@ const Nyx3D = (() => {
         }
         pos.needsUpdate = true; geo.computeVertexNormals();
       }
+      if (shape.wave === 'picture') {
+        const amp = m === 'alert' || m === 'error' ? 2.2 : m === 'sleep' ? 0.35 : m === 'talking' || m === 'done' ? 1.6 : 1;
+        for (let i = 0; i < pos.count; i++) {
+          const x = base[i * 3], y = base[i * 3 + 1], k = Math.max(0, 0.45 - y); // 0 no topo ... ~1 embaixo
+          pos.setXYZ(i, x + Math.sin(t * 1.5 + y * 5 + x * 2) * 0.014 * k * amp, y + Math.sin(t * 2.1 + x * 4) * 0.005 * k * amp, 0);
+        }
+        pos.needsUpdate = true;
+      }
+      if (shape.wave === 'wraith') { // o manto balança como se houvesse vento; mais agitado quando ele está bravo
+        const amp = m === 'alert' || m === 'error' || tn === 'rattle' ? 2.4 : m === 'sleep' ? 0.4 : 1;
+        for (let i = 0; i < pos.count; i++) {
+          const x = base[i * 3], y = base[i * 3 + 1], z = base[i * 3 + 2], k = Math.max(0, Math.min(1, (0.15 - y) / 1.1));
+          if (k <= 0) { pos.setXYZ(i, x, y, z); continue; }
+          const a = Math.atan2(z, x), f = 1 + 0.045 * amp * k * Math.sin(a * 3 + t * 1.7 - y * 2.5);
+          pos.setXYZ(i, x * f, y + 0.03 * amp * k * Math.sin(a * 5 - t * 2.3), z * f);
+        }
+        pos.needsUpdate = true; geo.computeVertexNormals();
+      }
       if (shape.hem) for (let i = 0; i < pos.count; i++) {
         const y = base[i * 3 + 1]; if (y > HEM + 0.16) continue;
         const x = base[i * 3], z = base[i * 3 + 2], k = Math.min(1, (HEM + 0.16 - y) / 0.2), w = Math.sin(Math.atan2(z, x) * 5 + t * speed);
@@ -396,6 +476,13 @@ const Nyx3D = (() => {
         else if (tn === 'dizzy') { const k = 1 - tp; rz = Math.sin(tp * Math.PI * 6) * 0.25 * k; rx = Math.cos(tp * Math.PI * 6) * 0.15 * k; x = Math.sin(tp * Math.PI * 3) * 0.06 * k; }
         else if (tn === 'nod') rx = Math.sin(tp * Math.PI * 4) * 0.2 * (1 - tp);
         else if (tn === 'love') { y += Math.sin(seg(0, 1) * Math.PI) * 0.16; rz = Math.sin(tp * Math.PI * 2) * 0.1; const beat = Math.pow(Math.abs(Math.sin(tp * Math.PI * 5)), 6); sx *= 1 + 0.07 * beat; sy *= 1 + 0.07 * beat; }
+        else if (tn === 'hmph') { const a = io(seg(0, 0.2)) - io(seg(0.78, 1)); ry = a * 0.95; rz = 0.07 * a; rx = -0.05 * a; } // vira o rosto para o lado, emburrada
+        else if (tn === 'stomp') { const b = Math.abs(Math.sin(tp * Math.PI * 3)); y -= 0.02 * (1 - b); sy *= 1 - 0.06 * (1 - b); rz = Math.sin(tp * Math.PI * 6) * 0.05; } // batidinhas de pé
+        else if (tn === 'rattle') { const k = 1 - tp * 0.4; rz = Math.sin(tp * 80) * 0.09 * k; x = Math.sin(tp * 63) * 0.05 * k; sx *= 1 + 0.03 * Math.abs(Math.sin(tp * 40)); }
+        else if (tn === 'loom') { const a = Math.sin(seg(0, 0.45) * Math.PI / 2) * (1 - io(seg(0.7, 1))); sy *= 1 + 0.2 * a; sx *= 1 + 0.12 * a; rx = 0.14 * a; y += 0.05 * a; }
+        else if (tn === 'sigh') { const a = Math.sin(tp * Math.PI); y -= 0.1 * a; sy *= 1 - 0.08 * a; rz = 0.05 * a; rx = 0.1 * a; }
+        else if (tn === 'turn') { const a = io(seg(0, 0.22)) - io(seg(0.74, 1)); ry = a * Math.PI * 0.97; rz = 0.03 * a; } // vira as costas para você
+        else if (tn === 'glare') { const a = Math.sin(seg(0, 0.35) * Math.PI / 2) * (1 - seg(0.8, 1)); rx = 0.1 * a; sy *= 1 + 0.06 * a; sx *= 1 - 0.03 * a; }
         else if (tn === 'boo') { // se encolhe e cresce de repente: "Bu!"
           const hide = Math.sin(seg(0, 0.35) * Math.PI / 2) * (1 - seg(0.35, 0.42)), pop = Math.sin(seg(0.38, 1) * Math.PI);
           crouch(hide * 1.3); sx *= 1 + 0.15 * pop; sy *= 1 + 0.15 * pop; y += 0.06 * pop; rx = -0.15 * pop;
@@ -407,8 +494,13 @@ const Nyx3D = (() => {
         root.scale.x *= sx; root.scale.z *= sx; root.scale.y *= sy;
       }
 
+      if (pic) { // a imagem vira um pouco para onde o mouse está, e muda de tom com o humor
+        root.rotation.y += st.look.x * 0.3; root.rotation.x += -st.look.y * 0.14;
+        const dim = m === 'sleep' ? 0.62 : 1, rr = m === 'alert' || m === 'error' ? 1 : dim, gb = m === 'alert' || m === 'error' ? 0.62 : dim;
+        picMat.color.setRGB(rr, gb, m === 'sleep' ? 0.78 : gb);
+      }
       const front = faceDir.set(0, 0, 1).applyEuler(root.rotation).z > 0.2; // de costas (giro, mortal): esconde o rosto
-      for (const fp of faceParts) fp.visible = front;
+      for (const fp of faceParts) fp.visible = front && !fp.userData.hidden;
       clearMark.visible = front;
       // olhos seguem o alvo, piscam sozinhos e fecham dormindo
       st.look.lerp(st.lookT, Math.min(1, dt * 8));
@@ -418,6 +510,9 @@ const Nyx3D = (() => {
       // rosto "de desenho": quando o corpo vira, o rosto escorrega de volta para o meio (não fica na beirada da cabeça)
       const fl = faceLook.set(Math.max(-1.6, Math.min(1.6, st.look.x - Math.sin(root.rotation.y) * 2.8)), st.look.y);
       const open = m === 'sleep' ? 0.12 : m === 'listening' ? 1.25 : m === 'alert' ? 1.3 : 1;
+      // Sombra: olhos mudam de cor com o humor e ficam vermelhos e mais inclinados quando ele se irrita
+      const rage = wr && (m === 'alert' || m === 'error' || tn === 'glare' || tn === 'rattle' || tn === 'loom');
+      if (wr) wEye.color.setHex(rage ? 0xff2a2a : m === 'sleep' ? 0x2d3550 : m === 'thinking' || m === 'working' ? 0xffd27a : m === 'scanning' ? 0x6ff0ff : m === 'listening' ? 0xffffff : 0xbfd4ff);
       for (const e of eyes) {
         const lx = fl.x * 0.09 + e.userData.side * 0.165, ly = 0.24 + HD.fy + st.look.y * 0.06 + lookUp * 0.05;
         const dz = HD.z(lx, ly);
@@ -426,13 +521,13 @@ const Nyx3D = (() => {
         const lid = eyeKind === 'sleepy' ? 0.5 : 1, closes = eyeKind !== 'happy'; // ^ ^ não pisca
         e.scale.y = (closes ? Math.max(0.08, (1 - Math.sin(Math.min(1, st.blink) * Math.PI)) * open * lid) : (m === 'sleep' ? 0.6 : 1)) * HD.es;
         e.scale.x = (m === 'done' ? 1.08 : 1) * HD.es;
-        e.userData.inner.rotation.z = eyeKind === 'star' ? Math.sin(t * 1.5 + e.userData.side) * 0.15 : 0;
+        e.userData.inner.rotation.z = (eyeKind === 'star' ? Math.sin(t * 1.5 + e.userData.side) * 0.15 : 0) + (e.userData.tilt || 0) * (rage ? 1.35 : 1);
       }
       // boca: sempre visível (antes só aparecia ao terminar uma tarefa ou falar); susto e escuta viram "O"
       const oMouth = m === 'alert' || m === 'error' || m === 'listening';
       faceMesh.visible = !oMouth; mouthO.visible = oMouth;
       const mx = fl.x * 0.06, my = 0.105 + HD.fy + st.look.y * 0.04, mz = HD.z(mx, my);
-      mouth.position.set(mx, my, mz + 0.012);
+      mouth.position.set(mx, my, mz + (wr ? 0.034 : 0.012));
       mouth.lookAt(mx * 4, (my - HD.cy) * 4 + HD.cy, mz * 4 + 0.012); // virada para fora, seguindo a curva da cabeça
       const sleepy = m === 'sleep' ? 0.6 : 1;
       if (m === 'talking') faceMesh.scale.set(1, 0.7 + Math.abs(Math.sin(t * 12)) * 0.9, 1);
@@ -442,7 +537,7 @@ const Nyx3D = (() => {
       if (hat?.userData.anim) hat.userData.anim(t, m, fl, lookUp);
 
       // cor do corpo: alerta pulsa avermelhado
-      if (m === 'alert' || m === 'error') bodyMat.emissive.setRGB(0.35 + 0.25 * Math.sin(t * 6), 0.02, 0.04);
+      if (m === 'alert' || m === 'error') bodyMat.emissive.setRGB((0.35 + 0.25 * Math.sin(t * 6)) * (wr ? 0.28 : 1), 0.02, 0.04);
       else bodyMat.emissive.setRGB(0, 0, 0);
 
       ringMat.opacity += ((m === 'scanning' ? 0.95 : 0) - ringMat.opacity) * Math.min(1, dt * 6);
@@ -475,7 +570,7 @@ const Nyx3D = (() => {
       look(x, y) { st.lookT.set(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, y))); },
       face(a) { st.facingT = a; },
       bump(k = 1) { st.bumpV += 3.2 * k; },
-      trick(name, ms = { jump: 1000, flip: 1100, spin: 1300, dance: 4200, wave: 2200, tickle: 900, dizzy: 1800, nod: 900, love: 2400, boo: 1300, tada: 1500 }[name] || 1000) { st.trick = { name, ms, t0: performance.now() }; },
+      trick(name, ms = { jump: 1000, hmph: 1900, stomp: 1000, rattle: 1100, loom: 1900, sigh: 2000, turn: 3200, glare: 1700, flip: 1100, spin: 1300, dance: 4200, wave: 2200, tickle: 900, dizzy: 1800, nod: 900, love: 2400, boo: 1300, tada: 1500 }[name] || 1000) { st.trick = { name, ms, t0: performance.now() }; },
       get busy() { return !!st.trick; },
       // onde o corpo aparece dentro do canvas (frações 0..1), parado: para o balão e os efeitos ficarem colados nele
       bodyRect() {
@@ -484,8 +579,8 @@ const Nyx3D = (() => {
         return { top: (1 - top.y) / 2, bottom: (1 - bot.y) / 2, left: (1 - side.x) / 2, right: (1 + side.x) / 2 };
       },
       level(v) { st.level = Math.max(0, Math.min(1, v)); },
-      setAccent(c) { if (c === accent) return; accent = c; scene.environment?.dispose(); scene.environment = makeEnv(renderer, c); ringMat.color.set(c); glowMat.color.set(c); glowMat.emissive.set(c); },
-      setTint(c) { bodyMat.color.set(c); },
+      setAccent(c) { if (c === accent) return; accent = c; scene.environment?.dispose(); scene.environment = makeEnv(renderer, c, darkEnv); ringMat.color.set(c); glowMat.color.set(c); glowMat.emissive.set(c); },
+      setTint(c) { if (pic) return; bodyMat.color.set(c); if (wr && !texTint) bodyMat.color.multiplyScalar(0.09); },
       pause(p) { st.paused = p; if (ready) renderer.setAnimationLoop(p ? null : frame); last = performance.now(); },
       destroy() { destroyed = true; renderer.setAnimationLoop(null); ro.disconnect(); document.removeEventListener('visibilitychange', onVis); scene.environment?.dispose(); renderer.dispose(); renderer.forceContextLoss(); }, // libera o contexto WebGL (o Chromium só aguenta ~16)
     };

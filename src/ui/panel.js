@@ -38,16 +38,16 @@ function startBg() {
   rs(); addEventListener('resize', rs);
   function draw(t) {
     if (!document.hidden) {
-      const w = c.width, hh = c.height, acc = S.theme.accent, k = (S.theme.motion || 0) * t / 1000;
+      const w = c.width, hh = c.height, acc = accentOf(S), k = (S.theme.motion || 0) * t / 1000;
       x.clearRect(0, 0, w, hh);
-      const blobs = [[.15 + .08 * Math.sin(k * .21), .2 + .1 * Math.cos(k * .17), .55, acc], [.85 + .06 * Math.cos(k * .13), .3 + .12 * Math.sin(k * .19), .5, '#1830ff'], [.55 + .1 * Math.sin(k * .11), .95 + .05 * Math.cos(k * .23), .6, '#0a2a7a'], [.4 + .1 * Math.cos(k * .09), .55 + .08 * Math.sin(k * .14), .35, acc]];
+      const blobs = [[.15 + .08 * Math.sin(k * .21), .2 + .1 * Math.cos(k * .17), .55, acc], [.85 + .06 * Math.cos(k * .13), .3 + .12 * Math.sin(k * .19), .5, isShadow(S) ? '#2b2d37' : '#1830ff'], [.55 + .1 * Math.sin(k * .11), .95 + .05 * Math.cos(k * .23), .6, isShadow(S) ? '#16171d' : '#0a2a7a'], [.4 + .1 * Math.cos(k * .09), .55 + .08 * Math.sin(k * .14), .35, acc]];
       x.globalCompositeOperation = 'lighter';
       for (const [bx, by, br, col] of blobs) {
         const g = x.createRadialGradient(bx * w, by * hh, 0, bx * w, by * hh, br * Math.max(w, hh));
         g.addColorStop(0, col + '33'); g.addColorStop(1, col + '00'); x.fillStyle = g; x.fillRect(0, 0, w, hh);
       }
       x.globalCompositeOperation = 'source-over';
-      if (S.theme.particles) for (const s of stars) { x.globalAlpha = .25 + .35 * (0.5 + 0.5 * Math.sin(s.p + k * 1.3)); x.fillStyle = '#cfe0ff'; x.beginPath(); x.arc(s.x * w, ((s.y + k * .004) % 1) * hh, s.r, 0, 7); x.fill(); }
+      if (S.theme.particles) for (const s of stars) { x.globalAlpha = .25 + .35 * (0.5 + 0.5 * Math.sin(s.p + k * 1.3)); x.fillStyle = isShadow(S) ? '#b9bcc8' : '#cfe0ff'; x.beginPath(); x.arc(s.x * w, ((s.y + k * .004) % 1) * hh, s.r, 0, 7); x.fill(); }
       x.globalAlpha = 1;
     }
     requestAnimationFrame(draw);
@@ -132,7 +132,7 @@ VIEWS.home = v => {
   const day = h('div', { class: 'card s12 tilt', id: 'hday' });
   g.append(hero, score, day, live, disks, wx, ideas, music);
   v.append(g);
-  const n3 = Nyx3D.create($('#hero3d'), { extras: true, accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
+  const n3 = Nyx3D.create($('#hero3d'), { extras: true, accent: accentOf(S), tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
   ST.view3d.push(n3); ST.hero = n3;
   hero.addEventListener('mousemove', e => { const r = hero.getBoundingClientRect(); n3.look((e.clientX - r.right + 150) / 300, -(e.clientY - r.top - r.height / 2) / 200); });
   hero.addEventListener('mouseleave', () => n3.look(0, 0));
@@ -236,7 +236,7 @@ function sparkLoop() {
     if (c.width !== w * dpr) { c.width = w * dpr; c.height = hh * dpr; }
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, hh);
     const N = 60, step = w / (N - 2), shift = Math.min(1, (now - ST.lastStats) / 1000) * step;
-    for (const [key, col] of [['ram', '#9b7bff'], ['cpu', S.theme.accent]]) {
+    for (const [key, col] of [['ram', '#9b7bff'], ['cpu', accentOf(S)]]) {
       const d = ST.hist[key].slice(-N); if (d.length < 2) continue;
       const pts = d.map((v, i) => [w - (d.length - 1 - i) * step - shift + step, hh - 6 - (v / 100) * (hh - 12)]);
       x.beginPath(); x.moveTo(pts[0][0], pts[0][1]);
@@ -317,7 +317,7 @@ function renderMsgs() {
       h('h2', {}, tab === 'claude' ? 'Mande uma tarefa para o Claude Code' : tab === 'cowork' ? 'Mande uma tarefa para o Claude Cowork' : 'Oi! Eu sou o Nyx.'),
       h('p', { class: 'muted', style: { margin: 0, maxWidth: '560px' } }, tab === 'claude' ? 'Ele trabalha na pasta escolhida acima, com as permissões que você definiu, e usa os conectores do seu Claude Code.' : tab === 'cowork' ? 'O Nyx abre o Cowork no app Claude com o seu pedido já escrito; você confere e envia por lá. Anexe arquivos para o Cowork receber as pastas deles.' : 'Pergunte o que quiser: sobre o seu PC, dúvidas do dia a dia, ideias… Eu também consigo agir no PC (sempre perguntando antes).'),
       h('div', { class: 'sugs' }, ...SUGS[tab].map(s => h('button', { class: 'sug' }, s)))));
-    const n3 = Nyx3D.create(stage.firstChild, { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
+    const n3 = Nyx3D.create(stage.firstChild, { accent: accentOf(S), tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
     ST.view3d.push(n3);
     el.addEventListener('mousemove', e => { const r = stage.getBoundingClientRect(); n3.look((e.clientX - r.left - r.width / 2) / 400, -(e.clientY - r.top - r.height / 2) / 300); });
     return;
@@ -619,7 +619,7 @@ function layoutTreemap(tm) {
   const items = [...kids]; if (loose > total * 0.01) items.push({ path: null, size: loose, name: 'Arquivos soltos aqui' });
   const W = tm.clientWidth, H = tm.clientHeight;
   const rects = squarify(items.filter(i => i.size > 0), 0, 0, W, H);
-  const hue = parseInt(S.theme.accent.slice(1), 16);
+  const hue = parseInt(accentOf(S).slice(1), 16);
   const old = new Map($$('.tm', tm).map(n => [n.dataset.p, n]));
   rects.forEach((r, i) => {
     const key = r.item.path || '__loose';
@@ -818,7 +818,7 @@ function voiceWarn() {
   return el;
 }
 const MASCOT_OPTS = {
-  kind: [['ghost', 'Fantasma'], ['robot', 'Robô'], ['cat', 'Gato'], ['blob', 'Gotinha'], ['bunny', 'Coelho'], ['bear', 'Urso'], ['alien', 'Alienígena'], ['jelly', 'Água-viva']],
+  kind: [['ghost', 'Fantasma'], ['robot', 'Robô'], ['cat', 'Gato'], ['blob', 'Gotinha'], ['bunny', 'Coelho'], ['bear', 'Urso'], ['alien', 'Alienígena'], ['jelly', 'Água-viva'], ['wraith', 'Sombra ☠'], ['picture', 'Imagem animada ✿']],
   face: [['smile', 'Sorriso'], ['grin', 'Sorrisão'], ['cat', 'Gatinho ω'], ['calm', 'Tranquilo'], ['tongue', 'Língua de fora'], ['kawaii', 'Fofo'], ['wow', 'Surpreso']],
   eyes: [['round', 'Redondos'], ['happy', 'Felizes ^ ^'], ['big', 'Grandes e brilhantes'], ['sleepy', 'Sonolentos'], ['star', 'Estrelinhas']],
   texture: [['matte', 'Fosco'], ['chrome', 'Cromado'], ['plastic', 'Plástico brilhante'], ['pearl', 'Perolado'], ['glass', 'Vidro'], ['velvet', 'Veludo'], ['holo', 'Holográfico'], ['gold', 'Ouro']],
@@ -832,7 +832,7 @@ function mascotPreview() {
   const label = h('span', { class: 'pill', style: { position: 'absolute', left: '12px', bottom: '12px' } }, '');
   stage.append(label);
   requestAnimationFrame(() => {
-    const n3 = Nyx3D.create(stage.firstChild, { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
+    const n3 = Nyx3D.create(stage.firstChild, { accent: accentOf(S), tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
     ST.view3d.push(n3);
     const moods = [['idle', 'Parado'], ['done', 'Feliz'], ['talking', 'Falando'], ['listening', 'Ouvindo'], ['sleep', 'Dormindo']];
     let i = 0; const step = () => { if (!stage.isConnected) return; const [m, l] = moods[i++ % moods.length]; n3.setMood(m); label.textContent = NyxI18n.tr(l, S.lang); setTimeout(step, 2600); };
@@ -934,6 +934,40 @@ function textField(key, ph, { area, mono } = {}) {
   f.onchange = () => set(key, f.value.trim());
   return f;
 }
+// Mascote de imagem: galeria das imagens importadas, importar nova, modo (recortada, oval, original) e personalidade
+async function importPicture() {
+  const f = await nyx.call('mascot:pick'); if (!f) return;
+  const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Não consegui abrir essa imagem.')); i.src = f.url; });
+  const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const cut = autoCut(c);
+  const r = await nyx.call('mascot:save', { name: f.name, orig: c.toDataURL('image/png'), cut: cut.ok ? cut.canvas.toDataURL('image/png') : null, mode: cut.ok ? 'cut' : 'oval' });
+  await nyx.call('settings:many', [['mascot.kind', 'picture'], ['mascot.image', r.id], ['mascot.imageMode', r.mode]]);
+  return cut.ok;
+}
+function pictureCard() {
+  const grid = h('div', { class: 'picgrid' }), box = h('div', { class: 'card', style: { gridColumn: '1 / -1', minWidth: 0, display: 'grid', gap: '12px', padding: '14px' } }); // linha inteira: o .card padrão ocupa 4 colunas e numa área de 1 coluna isso espremia tudo
+  const paint = async () => {
+    const list = await nyx.call('mascot:list'), cur = S.mascot.image;
+    grid.replaceChildren(...(list.length ? list.map(x => h('div', { class: 'pic' + (x.id === cur ? ' on' : '') },
+      h('button', { class: 'thumb', 'aria-label': x.name, onclick: () => nyx.call('settings:many', [['mascot.image', x.id], ['mascot.imageMode', x.mode]]).catch(e => toast('Mascote', e.message)) }, h('img', { src: x.thumb, alt: '' })),
+      h('span', { class: 'ell', translate: 'no', style: { maxWidth: '100%', fontSize: '12px' } }, x.name),
+      h('button', { class: 'btn sm ghost', 'aria-label': 'Apagar', html: icon('trash', 13), onclick: async () => { await nyx.call('mascot:remove', x.id); paint(); } })))
+      : [h('div', { class: 'muted' }, 'Nenhuma imagem ainda. Escolha uma abaixo.')]));
+  };
+  paint();
+  const modeSeg = h('div', { class: 'seg' }, ...[['cut', 'Recortada'], ['oval', 'Oval esfumada'], ['full', 'Original']].map(([m, l]) => {
+    const b = h('button', { class: S.mascot.imageMode === m ? 'on' : '' }, l);
+    b.onclick = async () => { try { if (S.mascot.image) await nyx.call('mascot:mode', S.mascot.image, m); await set('mascot.imageMode', m); } catch (e) { toast('Mascote', e.message); } };
+    return b; }));
+  const imp = h('button', { class: 'btn pri', html: icon('plus', 15) + 'Escolher imagem…' });
+  imp.onclick = async () => { imp.disabled = true; try { const ok = await importPicture(); if (ok === false) toast('Imagem importada', 'O fundo não deu para recortar sozinho: usei a moldura oval.'); } catch (e) { toast('Mascote', e.message); } imp.disabled = false; };
+  box.append(h('h3', { style: { margin: 0 } }, 'Imagem do mascote'), grid,
+    h('p', { class: 'muted', style: { margin: 0, fontSize: '12.5px' } }, 'Qualquer imagem (PNG, JPG, WebP…) vira um mascote animado: respira, o cabelo balança, ela olha para o mouse, pula, gira e reage. As imagens ficam só no seu PC.'),
+    imp, h('div', { class: 'row wrap' }, h('span', { class: 'muted' }, 'Mostrar'), modeSeg),
+    h('div', { class: 'row wrap' }, h('span', { class: 'muted' }, 'Personalidade'), seg('mascot.persona', [['tsun', 'Tsundere'], ['cute', 'Fofinha'], ['dark', 'Sombria']])));
+  return box;
+}
 const SET_VIEWS = {
   look(b) {
     const langSeg = seg('lang', LANG_OPTS);
@@ -941,7 +975,7 @@ const SET_VIEWS = {
     b.append(
       opt('Idioma do Nyx', 'Muda a interface, as respostas da IA e a voz.', h('div', { class: 'sec' }, langSeg, voiceWarn()), true),
       opt('Cor de destaque', 'Usada em botões, brilhos, no 3D e na ilha.', colorPick('theme.accent', ['#4c8dff', '#2f6bff', '#00b4ff', '#22d3ee', '#7c5cff', '#a855f7', '#e2e8f0', '#3ddc84', '#ff6b6b', '#ffb547']), true),
-      opt('Fundo', 'Tons escuros: escolha o que preferir.', seg('theme.base', [['midnight', 'Meia-noite'], ['black', 'Preto'], ['navy', 'Azul profundo'], ['graphite', 'Grafite']])),
+      opt('Fundo', 'Tons escuros: escolha o que preferir.', seg('theme.base', [['midnight', 'Meia-noite'], ['black', 'Preto'], ['navy', 'Azul profundo'], ['graphite', 'Grafite'], ['shadow', 'Cinza morto']])),
       opt('Vidro (acrílico do Windows)', 'Deixa o painel translúcido sobre a área de trabalho.', sw('theme.glass')),
       opt('Desfoque nos cartões', 'Desligue se o PC for mais fraco.', sw('theme.blur')),
       opt('Partículas no fundo', 'Estrelinhas animadas atrás do painel.', sw('theme.particles')),
@@ -961,7 +995,8 @@ const SET_VIEWS = {
   mascot(b) {
     b.append(opt('Mostrar o fantasma', 'O corpo 3D do Nyx na área de trabalho. Dica: arraste para mudar de lugar; clique para conversar; clique direito abre isto aqui.', sw('mascot.enabled')),
       mascotPreview(),
-      opt('Qual mascote', 'Todos em 3D, com a mesma voz e as mesmas reações.', wrapSeg('mascot.kind', MASCOT_OPTS.kind), true),
+      opt('Qual mascote', 'Todos em 3D e com a mesma voz. A Sombra ☠ é o ranzinza: tem rosto próprio (olhos bravos), reage com raiva e deixa o Nyx todo em preto e cinza.', wrapSeg('mascot.kind', MASCOT_OPTS.kind), true),
+      ...(S.mascot.kind === 'picture' ? [pictureCard()] : []),
       opt('Expressão', 'O jeito da boca. Ele ainda reage sozinho: fica feliz ao terminar, abre a boca ao ouvir e fala mexendo a boca.', wrapSeg('mascot.face', MASCOT_OPTS.face), true),
       opt('Textura', 'O material do corpo: fosco como um bonequinho, cromado, vidro, veludo…', wrapSeg('mascot.texture', MASCOT_OPTS.texture), true),
       opt('Olhos', null, wrapSeg('mascot.eyes', MASCOT_OPTS.eyes), true),
@@ -970,6 +1005,7 @@ const SET_VIEWS = {
       opt('Cor', 'A cor do corpo (na textura Ouro, o dourado vem da própria textura).', colorPick('mascot.color', ['#d8e6ff', '#ffffff', '#9fc0ff', '#7aa7ff', '#c9b8ff', '#ffd9a8', '#b8ffe0', '#ffb3c1']), true),
       opt('Tamanho', null, range('mascot.size', 0.6, 1.8, 0.05, v => Math.round(v * 100) + '%')),
       opt('Balões de fala', 'Dicas do seu dia (alarme, lembretes, tarefas, clima), avisos e respostas em balões.', sw('mascot.talk')),
+      opt('Palavrões da Sombra', 'A Sombra solta uns palavrões quando está irritada (só ela). Desligue se preferir.', sw('mascot.swear')),
       opt('Truques e brincadeiras', 'Pula, gira, acena e dança com música. Passe o mouse de um lado para o outro em cima dele para fazer carinho, use a rodinha para cócegas e arremesse arrastando rápido.', sw('mascot.tricks')),
       opt('Falar em voz alta', 'Lê as respostas em voz alta (escolha a voz em Ajustes → Voz).', sw('mascot.tts')),
       opt('Passear pela tela', null, sw('mascot.wander')), opt('Olhar para o mouse', null, sw('mascot.followMouse')), opt('Dormir de madrugada', 'Também cochila quando você fica longe do PC.', sw('mascot.sleepAtNight')));
@@ -1187,7 +1223,7 @@ async function onboarding() {
   applyTheme(S);
   $('#ver').textContent = 'v' + S.version;
   buildMenu(); startBg(); startTilt();
-  const brand = Nyx3D.create($('#brand3d'), { accent: S.theme.accent, tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
+  const brand = Nyx3D.create($('#brand3d'), { accent: accentOf(S), tint: S.mascot.color, kind: S.mascot.kind, look: S.mascot });
   ST.brand = brand;
   addEventListener('mousemove', e => brand.look((e.clientX - 40) / 600, -(e.clientY - 30) / 500));
   nyx.call('sec:engine').then(e => { ST.engine = e; const p = $('#engine'); if (p) p.textContent = e?.name || 'sem antivírus'; });
@@ -1198,9 +1234,9 @@ async function onboarding() {
 
   nyx.on('route', r => go(r));
   nyx.on('settings', s => {
-    const accentChanged = s.theme.accent !== S.theme.accent, tintChanged = s.mascot.color !== S.mascot.color;
+    const accentChanged = accentOf(s) !== accentOf(S), tintChanged = s.mascot.color !== S.mascot.color;
     S = s; applyTheme(s);
-    if (accentChanged || tintChanged) for (const g of [brand, ...ST.view3d]) { g.setAccent(s.theme.accent); g.setTint(s.mascot.color); }
+    if (accentChanged || tintChanged) for (const g of [brand, ...ST.view3d]) { g.setAccent(accentOf(s)); g.setTint(s.mascot.color); }
   });
   nyx.on('stats', s => {
     ST.lastStats = performance.now();

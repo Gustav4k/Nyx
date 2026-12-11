@@ -621,25 +621,27 @@ function ccUsesKey() {
 }
 const DESKTOPS = () => [app.getPath('desktop'), path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop')];
 // ---------- dicas do mascote (o que está para acontecer no seu dia) ----------
-function mascotTip() {
+function mascotTip(who) { // who: 'dark' (Sombra), 'tsun' (tsundere) ou '': as mesmas dicas, com o jeito de cada uma
+  const dark = who === 'dark', tsun = who === 'tsun';
   const t = store.get().tools, now = new Date(), lang = S().lang, out = [];
   const hm = ms => new Date(ms).toLocaleTimeString(lang === 'pt' ? 'pt-BR' : lang, { hour: '2-digit', minute: '2-digit' });
   const rem = t.reminders.filter(r => !r.done && r.at > Date.now() && r.at - Date.now() < 3600e3).sort((a, b) => a.at - b.at)[0];
-  if (rem) out.push(tr('Daqui a {} min: {}', lang).replace('{}', Math.max(1, Math.round((rem.at - Date.now()) / 60000))).replace('{}', rem.text));
+  const tt = (a, b, c) => tr(tsun && c ? c : dark ? b : a, lang);
+  if (rem) out.push(tt('Daqui a {} min: {}', 'Daqui a {} min: {}. Eu avisei.', 'Daqui a {} min: {}. N-não é como se eu me importasse, só não esquece, baka!').replace('{}', Math.max(1, Math.round((rem.at - Date.now()) / 60000))).replace('{}', rem.text));
   const open = t.todos.filter(x => !x.done).length;
-  if (open) out.push(tr('Você tem {} tarefa(s) aberta(s). Bora riscar uma?', lang).replace('{}', open));
+  if (open) out.push(tt('Você tem {} tarefa(s) aberta(s). Bora riscar uma?', 'Você tem {} tarefa(s) aberta(s). Procrastinando, né?', 'Você tem {} tarefa(s) aberta(s). Faz logo, baka! N-não que eu me preocupe!').replace('{}', open));
   const nowHM = now.getHours() * 60 + now.getMinutes();
   const al = t.alarms.filter(a => a.on && (!a.days.length || a.days.includes(now.getDay()))).map(a => { const [h, m] = a.time.split(':').map(Number); return { a, d: h * 60 + m - nowHM }; }).filter(x => x.d > 0 && x.d < 12 * 60).sort((x, y) => x.d - y.d)[0];
-  if (al) out.push(tr('Seu alarme está marcado para {}.', lang).replace('{}', al.a.time));
+  if (al) out.push(tt('Seu alarme está marcado para {}.', 'O alarme toca às {}. Boa sorte acordando.', 'O alarme toca às {}. Hmph, não me culpe se você dormir!').replace('{}', al.a.time));
   const w = live.weather;
   const rain = w?.daily?.precipitation_probability_max?.[0];
-  if (rain >= 60 && now.getHours() < 18) out.push(tr('Chance de chuva hoje: {}%. Leve guarda-chuva!', lang).replace('{}', rain));
-  if (w?.current?.temperature_2m >= 31) out.push(L('Tá quente hoje! Lembre de beber água.'));
-  if ((live.stats?.cpu || 0) > 85) out.push(L('O PC está trabalhando pesado agora. Quer que eu veja o que está pesando?'));
+  if (rain >= 60 && now.getHours() < 18) out.push(tt('Chance de chuva hoje: {}%. Leve guarda-chuva!', 'Vai chover ({}%). Finalmente, um clima decente.', 'Vai chover ({}%). Leva guarda-chuva, baka! N-não quero que você fique doente!').replace('{}', rain));
+  if (w?.current?.temperature_2m >= 31) out.push(L(tsun ? 'Tá um calor… b-beba água, baka!' : dark ? 'Calor. Detesto.' : 'Tá quente hoje! Lembre de beber água.'));
+  if ((live.stats?.cpu || 0) > 85) out.push(L(tsun ? 'O PC está sofrendo! Não que eu me preocupe com ele!' : dark ? 'O PC está sofrendo. Como eu.' : 'O PC está trabalhando pesado agora. Quer que eu veja o que está pesando?'));
   const hr = now.getHours();
-  if (hr === 12 || hr === 13) out.push(L('Já almoçou? Uma pausa faz bem.'));
-  if (hr >= 23 || hr < 2) out.push(L('Já está tarde. Que tal descansar um pouco?'));
-  if (t.timer) out.push(tr('Seu timer termina às {}.', lang).replace('{}', hm(t.timer.endsAt)));
+  if (hr === 12 || hr === 13) out.push(L(tsun ? 'Já almoçou? N-não que eu tenha preparado nada para você!' : dark ? 'Hora de almoçar. Vai logo e me deixa em paz.' : 'Já almoçou? Uma pausa faz bem.'));
+  if (hr >= 23 || hr < 2) out.push(L(tsun ? 'Já é tarde, baka! Vai dormir… n-não que eu me importe!' : dark ? 'Já é tarde. Vá dormir e me deixe em paz.' : 'Já está tarde. Que tal descansar um pouco?'));
+  if (t.timer) out.push(tt('Seu timer termina às {}.', 'O timer acaba às {}. Não vou ficar de olho por você.', 'O timer acaba às {}. Hmph, estou de olho. P-por acaso!').replace('{}', hm(t.timer.endsAt)));
   return out.length ? out[Math.floor(Math.random() * out.length)] : null;
 }
 
@@ -699,11 +701,34 @@ function toolsTick() {
 }
 setInterval(() => { try { toolsTick(); } catch (e) { console.error('recursos', e); } }, 5000);
 
+// ---------- mascotes de imagem: a imagem fica na pasta de dados do Nyx (nada vai para o repositório nem para o instalador) ----------
+const MDIR = () => path.join(app.getPath('userData'), 'mascots');
+const okMid = id => typeof id === 'string' && /^[a-z0-9]{4,16}$/.test(id);
+const readMIndex = () => { try { const j = JSON.parse(fs.readFileSync(path.join(MDIR(), 'index.json'), 'utf8')); return Array.isArray(j) ? j.filter(x => okMid(x?.id)).map(x => ({ id: x.id, name: String(x.name || '').slice(0, 40), mode: ['cut', 'oval', 'full'].includes(x.mode) ? x.mode : 'full' })) : []; } catch { return []; } };
+const writeMIndex = l => { fs.mkdirSync(MDIR(), { recursive: true }); fs.writeFileSync(path.join(MDIR(), 'index.json'), JSON.stringify(l)); };
+const mFile = (id, cut) => path.join(MDIR(), id + (cut ? '.cut' : '') + '.png');
+const pngUrl = f => 'data:image/png;base64,' + fs.readFileSync(f).toString('base64');
+const fromPngUrl = u => { const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(String(u || '')); if (!m || m[1].length > 24e6) throw new Error('imagem inválida'); const b = Buffer.from(m[1], 'base64'); if (nativeImage.createFromBuffer(b).isEmpty()) throw new Error('imagem inválida'); return b; };
+
+// Sombra: escolher o mascote sombrio grava também o fundo "cinza morto" e o vermelho apagado (só se ainda estiverem no padrão);
+// trocar de mascote desfaz isso (só o que ainda for o tema da Sombra), para os Ajustes mostrarem o que está valendo
+function syncShadowTheme(oldKind) {
+  const kind = S().mascot.kind, t = S().theme;
+  if (kind === 'wraith' && oldKind !== 'wraith') {
+    if (t.base === 'midnight') store.setSetting('theme.base', 'shadow');
+    if (String(t.accent).toLowerCase() === '#4c8dff') store.setSetting('theme.accent', '#9b2f39');
+  } else if (kind !== 'wraith' && oldKind === 'wraith') {
+    if (t.base === 'shadow') store.setSetting('theme.base', 'midnight');
+    if (String(t.accent).toLowerCase() === '#9b2f39') store.setSetting('theme.accent', '#4c8dff');
+  }
+}
 const API = {
   boot: () => ({ settings: publicSettings(), live, chats: store.get().chats, connectors: store.get().connectors, skills: store.get().skills, history: store.get().history, platform: process.platform, user: os.userInfo().username, home: os.homedir() }),
   'island:off': () => { store.setSetting('island.enabled', false); afterSetting('island.enabled'); notify('Ilha desligada', 'Para ligar de novo: Ajustes → Ilha dinâmica, ou o ícone do Nyx perto do relógio.'); },
   'settings:set': (e, key, value) => {
+    const oldKind = S().mascot.kind;
     const v = store.setSetting(key, value);
+    if (key === 'mascot.kind') syncShadowTheme(oldKind);
     // um idioma só: escolher a língua na Voz também troca o app (e a ilha e o mascote), e vice-versa; "Detectar" vale só para a voz
     if (key === 'voice.lang' && v !== 'auto' && S().lang !== v) { store.setSetting('lang', v); afterSetting('lang'); }
     afterSetting(key); return v;
@@ -711,7 +736,9 @@ const API = {
   // vários de uma vez (ex.: "Surpreenda-me" do mascote): as telas recebem um aviso só, com tudo já trocado
   'settings:many': (e, pairs) => {
     if (!Array.isArray(pairs) || !pairs.length || pairs.length > 20) throw new Error('ajustes inválidos');
+    const oldKind = S().mascot.kind;
     const tops = new Map(); for (const [k, v] of pairs) { store.setSetting(String(k), v); tops.set(String(k).split('.')[0], String(k)); }
+    if (pairs.some(([k]) => k === 'mascot.kind')) { syncShadowTheme(oldKind); tops.set('theme', 'theme.base'); }
     for (const k of tops.values()) afterSetting(k); return true;
   },
   'secret:set': (e, name, value) => { store.setSecret(name, value); send('settings', publicSettings()); return true; },
@@ -811,7 +838,43 @@ const API = {
   'cowork:connectors': () => { showAccountConnectors(); return true; },
   reload: e => { const f = ['panel.html', 'island.html', 'mascot.html'].find(n => e.sender.getURL().endsWith('/' + n)); if (f) e.sender.loadFile(path.join(UI, f)); return true; },
   'tools:get': () => store.get().tools,
-  'mascot:tip': () => mascotTip(),
+  'mascot:pick': async () => { // abre o seletor de arquivo e devolve a imagem (a tela decodifica, recorta e manda salvar)
+    const r = await dialog.showOpenDialog(panel && !panel.isDestroyed() ? panel : undefined, { title: L('Escolher a imagem do mascote'), properties: ['openFile'], filters: [{ name: L('Imagens'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    const f = r.filePaths[0], ext = path.extname(f).slice(1).toLowerCase(), mime = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', webp: 'webp', gif: 'gif', bmp: 'bmp' }[ext];
+    if (!mime) throw new Error('Formato não suportado.');
+    if (fs.statSync(f).size > 15e6) throw new Error('A imagem é grande demais (máximo 15 MB).');
+    return { name: path.basename(f, path.extname(f)).slice(0, 40), url: `data:image/${mime};base64,` + fs.readFileSync(f).toString('base64') };
+  },
+  'mascot:save': (e, m) => { // m: { name, orig: dataURL png, cut: dataURL png | null, mode }
+    const list = readMIndex(); if (list.length >= 24) throw new Error('Você já tem 24 imagens. Apague alguma.');
+    const orig = fromPngUrl(m?.orig), cut = m?.cut ? fromPngUrl(m.cut) : null;
+    const id = Math.random().toString(36).slice(2, 10).padEnd(8, '0'); fs.mkdirSync(MDIR(), { recursive: true });
+    fs.writeFileSync(mFile(id), orig); if (cut) fs.writeFileSync(mFile(id, true), cut);
+    const mode = cut && m.mode === 'cut' ? 'cut' : m.mode === 'full' ? 'full' : 'oval';
+    list.push({ id, name: String(m.name || 'Imagem').slice(0, 40), mode }); writeMIndex(list); return { id, mode };
+  },
+  'mascot:list': () => readMIndex().map(x => { // miniaturas pequenas para a galeria
+    try { const f = x.mode === 'cut' && fs.existsSync(mFile(x.id, true)) ? mFile(x.id, true) : mFile(x.id); return { ...x, hasCut: fs.existsSync(mFile(x.id, true)), thumb: 'data:image/png;base64,' + nativeImage.createFromPath(f).resize({ height: 120 }).toPNG().toString('base64') }; } catch { return { ...x, hasCut: false, thumb: '' }; }
+  }),
+  'mascot:data': (e, id) => { // a imagem, no modo escolhido (recortada ou inteira)
+    const x = readMIndex().find(i => i.id === id); if (!x) throw new Error('imagem não encontrada');
+    const f = x.mode === 'cut' && fs.existsSync(mFile(id, true)) ? mFile(id, true) : mFile(id);
+    return { url: pngUrl(f), mode: x.mode };
+  },
+  'mascot:mode': (e, id, mode) => {
+    if (!['cut', 'oval', 'full'].includes(mode)) throw new Error('modo inválido');
+    const list = readMIndex(), x = list.find(i => i.id === id); if (!x) throw new Error('imagem não encontrada');
+    if (mode === 'cut' && !fs.existsSync(mFile(id, true))) throw new Error('Esta imagem não tem recorte.');
+    x.mode = mode; writeMIndex(list); return mode;
+  },
+  'mascot:remove': (e, id) => {
+    if (!okMid(id)) throw new Error('imagem inválida');
+    writeMIndex(readMIndex().filter(i => i.id !== id)); for (const f of [mFile(id), mFile(id, true)]) fs.rmSync(f, { force: true });
+    if (S().mascot.image === id) { store.setSetting('mascot.image', ''); afterSetting('mascot.image'); }
+    return true;
+  },
+  'mascot:tip': (e, who) => mascotTip(['dark', 'tsun'].includes(who) ? who : ''),
   'clip:copy': (e, i) => { const c = store.get().tools.clips?.[i]; if (!c) throw new Error('item não encontrado'); lastClip = c.text; clipboard.writeText(c.text); return true; },
   'clip:clear': () => { store.get().tools.clips = []; store.save(); send('tools', store.get().tools); return true; },
   'tools:save': (e, p) => { const t = store.get().tools; Object.assign(t, cleanTools(p)); store.save(); return t; },
