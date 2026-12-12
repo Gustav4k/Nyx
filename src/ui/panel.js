@@ -1212,6 +1212,21 @@ const SET_VIEWS = {
     if (ST.loginDraft) { edit(ST.loginDraft); ST.loginDraft = null; }
   },
   data(b) {
+    // senha do backup: pedida em um quadro próprio, nunca guardada
+    const askPassword = async (title, note, confirm) => {
+      const a = h('input', { class: 'field', type: 'password', autocomplete: 'off', placeholder: 'Senha do backup' }), c = confirm ? h('input', { class: 'field', type: 'password', autocomplete: 'off', placeholder: 'Repita a senha' }) : null;
+      const ok = await modal({ title, ic: 'lock', body: h('div', { class: 'sec', style: { gap: '8px' } }, h('p', { class: 'muted', style: { margin: 0 } }, note), a, c), buttons: [{ label: 'Cancelar', value: false, kind: 'ghost' }, { label: 'Continuar', value: true, kind: 'pri' }] });
+      if (!ok) return null;
+      if (a.value.length < 8) { toast('Backup', 'A senha do backup precisa de pelo menos 8 caracteres.'); return null; }
+      if (c && c.value !== a.value) { toast('Backup', 'As senhas não são iguais.'); return null; }
+      return a.value;
+    };
+    b.append(opt('Fazer backup', 'Ajustes, chaves, conversas, recursos, logins, falas e imagens do mascote num arquivo protegido por uma senha sua. Se esquecer a senha, o arquivo não abre.', h('button', { class: 'btn', onclick: async () => {
+      const pw = await askPassword('Fazer backup', 'Escolha uma senha com 8 caracteres ou mais.', true); if (!pw) return;
+      try { const name = await nyx.call('backup:export', pw); if (name) toast('Backup salvo', name); } catch (e) { toast('Backup', e.message); } } }, 'Fazer backup')),
+      opt('Restaurar backup', 'Troca os dados atuais pelos do arquivo e reabre o Nyx. As permissões continuam como estão neste PC.', h('button', { class: 'btn', onclick: async () => {
+        const pw = await askPassword('Restaurar backup', 'Os dados atuais do Nyx serão substituídos pelos do backup.', false); if (!pw) return;
+        try { if (await nyx.call('backup:import', pw)) toast('Backup restaurado', 'O Nyx vai reabrir.'); } catch (e) { toast('Backup', e.message); } } }, 'Restaurar')));
     b.append(opt('Cofre cifrado', S.encrypted ? '✓ Tudo o que o Nyx guarda (ajustes, chaves, conversas, histórico) fica num arquivo cifrado com a proteção de dados do Windows (DPAPI), que só o seu usuário consegue abrir.' : '⚠ A cifra do Windows não está disponível: nada é gravado no disco.', h('span', { class: 'pill ' + (S.encrypted ? 'ok' : 'bad') }, S.encrypted ? 'cifrado' : 'sem cifra')),
       opt('Apagar conversas', null, h('button', { class: 'btn', onclick: async () => { if (await confirmDo('Apagar as conversas?', 'Todas as conversas do Nyx e do Claude Code, inclusive as anteriores, somem deste PC.', 'Apagar', true)) { await nyx.call('chat:wipe'); toast('Conversas apagadas'); } } }, 'Apagar')),
       opt('Apagar tudo', 'Volta o Nyx ao zero: ajustes, chaves, conversas e histórico.', h('button', { class: 'btn danger', onclick: async () => { if (await confirmDo('Apagar todos os dados do Nyx?', 'Não dá para desfazer. Suas chaves de API também são apagadas.', 'Apagar tudo', true)) { await nyx.call('data:wipe'); location.reload(); } } }, 'Apagar tudo')));
@@ -1257,8 +1272,13 @@ async function onboarding() {
   const body = h('div', {},
     h('p', {}, 'Eu sou o Nyx, seu agente pessoal. Moro aqui no painel, na ilha no topo da tela e como um fantasminha cromado na área de trabalho.'),
     h('ul', {}, h('li', {}, 'Cuido do PC: vírus (com o seu antivírus), espaço, velocidade.'), h('li', {}, 'Converso com você e mando tarefas para o Claude Code.'), h('li', {}, 'Nada é apagado ou mudado sem você confirmar.')),
-    h('p', { class: 'muted' }, `Por padrão eu penso pelo seu Claude Code (sem chave) e o clima é de ${S.weather.city}. Tudo isso dá para trocar em Ajustes.`));
-  await modal({ title: 'Prazer, eu sou o Nyx 👻', ic: 'ghost', body, buttons: [{ label: 'Personalizar agora', value: 'set', kind: 'ghost' }, { label: 'Começar', value: 'go', kind: 'pri' }] }).then(v => { set('onboarded', true, true); if (v === 'set') go('settings:look'); });
+    h('p', { class: 'muted' }, 'Por padrão eu penso pelo seu Claude Code (sem chave). Tudo isso dá para trocar em Ajustes.'));
+  // a cidade é estimada na primeira abertura (pode chegar alguns segundos depois): confirme ou troque
+  const city = h('b', { translate: 'no' }, S.weather.city);
+  const change = h('button', { class: 'btn sm ghost', type: 'button', onclick: e => e.target.closest('.modal')._close('city') }, 'Trocar cidade');
+  body.append(h('div', { class: 'row wrap' }, h('span', {}, 'Cidade do clima:'), city, change));
+  const off = nyx.on('settings', s => { city.textContent = s.weather.city; });
+  await modal({ title: 'Prazer, eu sou o Nyx 👻', ic: 'ghost', body, buttons: [{ label: 'Personalizar agora', value: 'set', kind: 'ghost' }, { label: 'Começar', value: 'go', kind: 'pri' }] }).then(v => { off(); set('onboarded', true, true); if (v === 'set') go('settings:look'); if (v === 'city') go('settings:weather'); });
 }
 
 // ---------- partida ----------

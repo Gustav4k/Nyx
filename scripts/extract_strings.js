@@ -3,8 +3,8 @@
 // Textos montados com ${…} aparecem com {} no lugar de cada valor: é assim que entram no dicionário.
 const fs = require('fs'), path = require('path');
 const ui = f => path.join(__dirname, '..', 'src', 'ui', f), mainF = f => path.join(__dirname, '..', 'src', 'main', f);
-const files = ['panel.js', 'island.js', 'mascot.js', 'common.js', 'voice.js', 'tools.js'].map(ui).concat(['system.js', 'ai.js', 'sense.js', 'weather.js', 'main.js'].map(mainF));
-const htmls = ['panel.html', 'island.html', 'mascot.html'].map(ui);
+const files = ['panel.js', 'island.js', 'mascot.js', 'common.js', 'voice.js', 'tools.js', 'shot.js'].map(ui).concat(['system.js', 'ai.js', 'sense.js', 'weather.js', 'main.js'].map(mainF));
+const htmls = ['panel.html', 'island.html', 'mascot.html', 'shot.html'].map(ui);
 const out = new Set();
 const PT = /[a-zà-ú]{3,}/i, ACC = /[áàâãéêíóôõúç]|\b(você|para|não|com|seu|sua|uma|está|mais|abrir|ver|nada|tudo|agora|novo|nova)\b/i;
 

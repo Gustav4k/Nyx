@@ -1,5 +1,5 @@
 // Teste das telas no app de verdade (npm run test:ui): abre o Nyx num perfil temporário e, pela porta de depuração,
-// confere o recorte (cores e IA) e procura texto cortado ou sobreposto em todas as telas, em português e em inglês.
+// confere o recorte (cores e IA) e procura texto cortado ou sobreposto em todas as telas, nos 6 idiomas.
 'use strict';
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
 const ROOT = path.join(__dirname, '..'), PORT = 9517, profile = fs.mkdtempSync(path.join(os.tmpdir(), 'nyx-ui-'));
@@ -12,7 +12,7 @@ async function evaluate(expression) { // roda na tela do painel e devolve o valo
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('sem conexão com o app')); });
   return new Promise((res, rej) => {
-    const timer = setTimeout(() => { ws.close(); rej(new Error('a tela não respondeu')); }, 90000);
+    const timer = setTimeout(() => { ws.close(); rej(new Error('a tela não respondeu')); }, 120000);
     ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id !== 1) return; clearTimeout(timer); ws.close(); m.result?.exceptionDetails ? rej(new Error(JSON.stringify(m.result.exceptionDetails).slice(0, 600))) : res(m.result?.result?.value); };
     ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
   });
@@ -47,7 +47,12 @@ const SWEEP = `(async () => {
   // editor de recorte aberto
   const id = (await nyx.call('mascot:list'))[0].id; cutEditor(id); for (let i = 0; i < 80 && !document.querySelector('.ce'); i++) await wait(250);
   const m = document.querySelector('.ce')?.closest('.modal'); if (!m) out.editor = ['não abriu']; else { await wait(600); check(m, 'editor'); [...m.querySelectorAll('.foot button')][0].click(); }
-  return JSON.stringify({ telas: all.length + 1, problemas: out });
+  // primeiro uso (com a cidade) e o quadro da senha do backup
+  const dialog = async (name, open) => { open(); await wait(900); const box = [...document.querySelectorAll('.modal')].at(-1); if (!box) { out[name] = ['não abriu']; return; } check(box, name); box._close(null); await wait(600); };
+  await dialog('primeiro uso', () => onboarding());
+  go('settings:data'); await wait(900);
+  await dialog('senha do backup', () => document.querySelector('#view .opt button').closest('#view').querySelectorAll('.opt button')[0].click());
+  return JSON.stringify({ telas: all.length + 3, lang: S.lang, problemas: out });
 })()`;
 
 (async () => {
@@ -68,10 +73,11 @@ const SWEEP = `(async () => {
       assert.ok(r.ai, 'a IA não rodou'); assert.ok(r.head > 200 && r.corner < 20, JSON.stringify(r));
     });
     await evaluate(`(async () => { ${DRAW} const u = c.toDataURL('image/png'); const s = await nyx.call('mascot:save', { name: 'Teste', orig: u, cut: u, mode: 'cut' }); await nyx.call('settings:many', [['mascot.kind', 'picture'], ['mascot.image', s.id]]); })(); 1`);
-    for (const lang of ['pt', 'en']) {
+    for (const lang of ['pt', 'en', 'es', 'fr', 'de', 'it']) {
       await evaluate(`nyx.call('settings:set', 'lang', '${lang}').then(() => 1)`).catch(() => {}); await sleep(3500);
       await t(`telas em ${lang}: nada cortado nem sobreposto`, async () => {
         const r = JSON.parse(await evaluate(SWEEP));
+        assert.strictEqual(r.lang, lang, 'a tela não trocou de idioma');
         assert.deepStrictEqual(r.problemas, {}, JSON.stringify(r.problemas, null, 1));
         console.log('   ', r.telas, 'telas');
       });

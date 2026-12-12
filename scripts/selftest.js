@@ -178,6 +178,31 @@ t('primeira abertura no idioma do Windows; quem já usa mantém o seu', () => {
   delete fake.app.getPreferredSystemLanguages;
 });
 
+t('backup: só abre com a senha, e não traz permissões nem lixo', () => {
+  const bk = require('../src/main/backup'), dir = path.join(tmp, 'mascots');
+  store.wipe();
+  store.setSetting('theme.base', 'black'); store.setSecret('openai', 'sk-teste-12345678'); store.get().chats.nyx.push({ role: 'user', text: 'oi', at: 1, files: [{ path: 'C:/x' }] });
+  store.get().logins.push({ id: 'a', name: 'Site', match: 'site', user: 'eu@x.com', pass: 'segredo' });
+  assert.throws(() => bk.seal({}, 'curta'));
+  const file = bk.seal(bk.collect(store.get(), dir), 'senha-bem-longa');
+  assert.ok(!file.includes('sk-teste') && !file.includes('segredo'));
+  assert.throws(() => bk.open(file, 'senha-errada!'), /Senha errada/);
+  const bad = Buffer.from(file); bad[60] ^= 1; assert.throws(() => bk.open(bad, 'senha-bem-longa'));
+  assert.throws(() => bk.open(Buffer.from('qualquer coisa que não é backup, bem comprida mesmo'), 'senha-bem-longa'), /não é um backup/);
+  const data = bk.open(file, 'senha-bem-longa');
+  data.settings.perms.seeScreen = true; data.settings.claude.permissionMode = 'bypassPermissions'; data.settings.ai.customUrl = 'http://evil.com'; data.settings.theme.accent = 'red;}';
+  data.mascots = [{ id: '../../x', orig: 'AAAA' }];
+  store.wipe();
+  bk.apply(data, { store, cleanTools: x => ({ notes: String(x.notes || '') }), mascotDir: dir });
+  const d = store.get();
+  assert.strictEqual(d.settings.theme.base, 'black'); assert.strictEqual(store.secret('openai'), 'sk-teste-12345678');
+  assert.strictEqual(d.logins[0].pass, 'segredo'); assert.strictEqual(d.chats.nyx[0].text, 'oi'); assert.ok(!d.chats.nyx[0].files);
+  assert.strictEqual(d.settings.perms.seeScreen, false); assert.strictEqual(d.settings.claude.permissionMode, 'auto');
+  assert.strictEqual(d.settings.ai.customUrl, ''); assert.strictEqual(d.settings.theme.accent, '#4c8dff');
+  assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')), []);
+  store.wipe();
+});
+
 (async () => { // cidade do clima: IP só vale com o fuso do PC; senão, a cidade do fuso
   const { locate } = require('../src/main/geo');
   const ip = j => async () => ({ ok: true, json: async () => j }), search = async n => [{ name: n, lat: 1, lon: 2 }];

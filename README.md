@@ -12,7 +12,8 @@ Agente pessoal para Windows: ilha dinâmica no topo da tela, mascote 3D, chat co
 - **Ilha dinâmica** e **mascote 3D** (pode desligar), tema escuro personalizável e 6 idiomas (abre no idioma do Windows).
 - **Clima da sua cidade**: na primeira abertura o Nyx estima a cidade pelo IP (get.geojs.io), conferida pelo fuso do PC; dá para trocar em Ajustes → Clima.
 - **Mascote a partir de uma imagem**, com o fundo recortado por IA no próprio PC, editor de recorte e falas escritas por você.
-- **Explica a tela** quando você pede (Alt+Shift+E; vem desligado).
+- **Explica um pedaço da tela** quando você pede (Alt+Shift+E; vem desligado): você escolhe a área e pode fazer uma pergunta.
+- **Backup com senha** dos ajustes, chaves, conversas, logins, falas e imagens do mascote.
 - **Avisa de atualizações** publicadas aqui no GitHub.
 
 Nada é apagado ou mudado sem você confirmar. Chaves de API e conversas ficam cifradas no seu usuário do Windows.
