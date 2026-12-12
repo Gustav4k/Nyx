@@ -295,6 +295,17 @@ async function coworkSend(text, files, via) {
   send('chat', { chat: 'cowork', type: 'done', id, msg: reply, via });
 }
 
+// ---------- cidade do clima numa instalação nova ----------
+async function locateUser() {
+  if (!store.get().geoPending) return;
+  const found = await require('./geo').locate({ search: weather.searchCity, region: app.getLocaleCountryCode() });
+  const d = store.get();
+  if (!found || !d.geoPending) return;
+  d.geoPending = false;
+  if (JSON.stringify(d.settings.weather) === JSON.stringify(store.DEFAULTS.settings.weather)) { Object.assign(d.settings.weather, found); afterSetting('weather.city'); } // se você já escolheu a cidade, ela vale
+  store.save();
+}
+
 // ---------- explicar a tela ----------
 // Só quando você pede (atalho ou menu da bandeja) e com a permissão ligada. A imagem fica só na memória: vai para a IA escolhida e é descartada.
 let grabbing = false;
@@ -976,7 +987,7 @@ const API = {
   mouse: (e, on) => { const w = BrowserWindow.fromWebContents(e.sender); if (w === island || w === mascot) w.setIgnoreMouseEvents(!on, { forward: true }); },
   focus: (e, on) => { const w = BrowserWindow.fromWebContents(e.sender); if (w === island || w === mascot) { if (on) w.focus(); else w.blur(); } },
   'panel:show': (e, route) => showPanel(route),
-  'data:wipe': () => { store.wipe(); for (const k of Object.keys(live)) if (Array.isArray(live[k])) live[k] = []; send('settings', publicSettings()); send('chatCleared', 'nyx'); send('chatCleared', 'claude'); return true; },
+  'data:wipe': () => { store.wipe(); setTimeout(locateUser, 500); for (const k of Object.keys(live)) if (Array.isArray(live[k])) live[k] = []; send('settings', publicSettings()); send('chatCleared', 'nyx'); send('chatCleared', 'claude'); return true; },
   quit: () => { quitting = true; app.quit(); },
 };
 
@@ -999,6 +1010,7 @@ app.on('before-quit', () => { quitting = true; senses?.stop(); tts.stop(); sys.c
 
 app.whenReady().then(async () => {
   store.load();
+  locateUser();
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(perm === 'media' && S().perms.mic && (wc === mascot?.webContents || wc === island?.webContents || wc === panel?.webContents)));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => perm === 'media' && S().perms.mic);
   buildTray();

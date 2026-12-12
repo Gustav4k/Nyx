@@ -22,6 +22,7 @@ const DEFAULTS = {
     onboarded: false,
   },
   secrets: {},
+  geoPending: false, // instalação nova: falta descobrir a cidade do clima
   personaLines: {}, // falas próprias do mascote, por situação
   chats: { nyx: [], claude: [], cowork: [] },
   sessions: { nyx: '', claude: '' },
@@ -76,6 +77,21 @@ function merge(def, val) {
   return typeof val === typeof def ? val : def;
 }
 
+// Primeira abertura (ou depois de "apagar tudo"): o Nyx começa no idioma do Windows. Sem tradução para ele, inglês.
+const VOICE_OF = { pt: 'jeff', en: 'ryan', es: 'davefx', fr: 'tom', de: 'thorsten', it: 'paola' };
+function systemLang() {
+  let tag = ''; try { tag = String(app.getPreferredSystemLanguages()[0] || ''); } catch {}
+  const code = tag.slice(0, 2).toLowerCase();
+  return Object.hasOwn(VOICE_OF, code) ? code : tag ? 'en' : 'pt';
+}
+function localize(d, raw) {
+  if (raw?.settings?.lang) return d; // quem já usa mantém o idioma escolhido
+  const l = systemLang();
+  d.geoPending = true;
+  d.settings.lang = l; d.settings.voice.lang = l; d.settings.voice.ttsVoice = VOICE_OF[l];
+  return d;
+}
+
 function load() {
   canEncrypt = safeStorage.isEncryptionAvailable();
   let raw = {};
@@ -86,7 +102,7 @@ function load() {
       console.error('cofre ilegível', e);
     }
   }
-  data = merge(DEFAULTS, raw);
+  data = localize(merge(DEFAULTS, raw), raw);
   data.secrets = raw.secrets && typeof raw.secrets === 'object' ? raw.secrets : {};
   return data;
 }
@@ -140,6 +156,6 @@ function setSecret(name, value) {
 const secret = name => data.secrets[name] || '';
 const maskedSecrets = () => Object.fromEntries(Object.entries(data.secrets).map(([k, v]) => [k, '••••' + v.slice(-4)]));
 
-function wipe() { data = merge(DEFAULTS, {}); data.secrets = {}; flush(); }
+function wipe() { data = localize(merge(DEFAULTS, {}), {}); data.secrets = {}; flush(); }
 
 module.exports = { load, get, save, flush, setSetting, setSecret, secret, maskedSecrets, wipe, DEFAULTS, ENUMS, canEncrypt: () => canEncrypt };

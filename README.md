@@ -9,7 +9,8 @@ Agente pessoal para Windows: ilha dinâmica no topo da tela, mascote 3D, chat co
 - **Cria arquivos**: apresentações (PowerPoint e PDF) desenhadas pela IA, PDFs, imagens, Word e Excel.
 - **Cuida do PC**: procura vírus com o antivírus do Windows, mostra o que ocupa o disco, o que deixa o PC lento e o que inicia com o Windows.
 - **Voz natural** que roda no próprio PC (Piper) e comando de voz.
-- **Ilha dinâmica** e **mascote 3D** (pode desligar), tema escuro personalizável e 6 idiomas.
+- **Ilha dinâmica** e **mascote 3D** (pode desligar), tema escuro personalizável e 6 idiomas (abre no idioma do Windows).
+- **Clima da sua cidade**: na primeira abertura o Nyx estima a cidade pelo IP (get.geojs.io), conferida pelo fuso do PC; dá para trocar em Ajustes → Clima.
 - **Mascote a partir de uma imagem**, com o fundo recortado por IA no próprio PC, editor de recorte e falas escritas por você.
 - **Explica a tela** quando você pede (Alt+Shift+E; vem desligado).
 - **Avisa de atualizações** publicadas aqui no GitHub.

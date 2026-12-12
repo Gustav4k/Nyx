@@ -168,6 +168,27 @@ t('modelo do recorte é o original e ver a tela começa desligado', () => {
   assert.strictEqual(store.DEFAULTS.settings.hotkeys.screen, 'Alt+Shift+E');
 });
 
+t('primeira abertura no idioma do Windows; quem já usa mantém o seu', () => {
+  const as = tag => { fake.app.getPreferredSystemLanguages = () => [tag]; };
+  for (const [tag, lang, voice] of [['de-DE', 'de', 'thorsten'], ['en-US', 'en', 'ryan'], ['es-MX', 'es', 'davefx'], ['pt-PT', 'pt', 'jeff'], ['ja-JP', 'en', 'ryan']]) {
+    as(tag); store.wipe();
+    const s = store.get().settings; assert.deepStrictEqual([s.lang, s.voice.lang, s.voice.ttsVoice], [lang, lang, voice], tag);
+  }
+  as('fr-FR'); store.wipe(); as('it-IT'); store.load(); assert.strictEqual(store.get().settings.lang, 'fr');
+  delete fake.app.getPreferredSystemLanguages;
+});
+
+(async () => { // cidade do clima: IP só vale com o fuso do PC; senão, a cidade do fuso
+  const { locate } = require('../src/main/geo');
+  const ip = j => async () => ({ ok: true, json: async () => j }), search = async n => [{ name: n, lat: 1, lon: 2 }];
+  const berlin = { city: 'Berlin', latitude: '52.5', longitude: '13.4', country_code: 'DE', timezone: 'Europe/Berlin' };
+  assert.deepStrictEqual(await locate({ search, region: 'DE', tz: 'Europe/Berlin', fetch: ip(berlin) }), { city: 'Berlin', lat: 52.5, lon: 13.4, unit: 'C' });
+  assert.deepStrictEqual(await locate({ search, region: 'US', tz: 'America/New_York', fetch: ip(berlin) }), { city: 'New York', lat: 1, lon: 2, unit: 'F' });
+  assert.strictEqual((await locate({ search, region: 'BR', tz: 'America/Sao_Paulo', fetch: async () => { throw new Error('sem rede'); } })).city, 'Sao Paulo');
+  assert.strictEqual(await locate({ search: async () => [], region: 'BR', tz: 'UTC', fetch: ip({}) }), null);
+  n++; console.log('ok - cidade do clima pelo IP, conferida pelo fuso horário');
+})().catch(e => { console.error(e); process.exit(1); });
+
 setTimeout(() => { // o salvamento é atrasado 300 ms: espera ele antes de apagar a pasta de teste
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${n} testes passaram.`);
