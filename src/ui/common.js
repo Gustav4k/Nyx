@@ -53,26 +53,89 @@ function applyTheme(s) {
   document.documentElement.classList.toggle('noblur', !t.blur);
   document.documentElement.classList.toggle('glass', !!t.glass);
 }
-// Recorte automático do fundo: pega a cor do fundo na borda da imagem e apaga o que é ligado à borda e parecido com ela.
-// ok = false quando o fundo não é uniforme (nesse caso usa-se a moldura oval).
+// Recorte automático do fundo (estilo GrabCut simplificado): aprende as cores do fundo (bordas) e do personagem (centro),
+// reclassifica cada pixel suavizando por vizinhança (sem atravessar contornos), mantém só o maior bloco e preenche buracos.
+// ok = false quando não dá para separar (fundo não identificado): aí usa-se a moldura oval.
 function autoCut(src) {
-  const w = src.width, h = src.height, g = src.getContext('2d'), d = g.getImageData(0, 0, w, h), px = d.data, n = w * h;
-  const at = (x, y) => (y * w + x) * 4, ring = [];
-  for (let x = 0; x < w; x += 3) ring.push(at(x, 0), at(x, h - 1)); for (let y = 0; y < h; y += 3) ring.push(at(0, y), at(w - 1, y));
-  const med = c => { const v = ring.map(i => px[i + c]).sort((a, b) => a - b); return v[v.length >> 1]; };
-  const bg = [med(0), med(1), med(2)], tol = 48 * 48;
-  const near = i => { const dr = px[i] - bg[0], dg = px[i + 1] - bg[1], db = px[i + 2] - bg[2]; return dr * dr + dg * dg + db * db <= tol; };
-  const seen = new Uint8Array(n), stack = new Int32Array(n); let sp = 0, seeds = 0, cnt = 0;
-  const push = p => { if (!seen[p] && near(p * 4)) { seen[p] = 1; stack[sp++] = p; cnt++; return 1; } return 0; };
-  for (let x = 0; x < w; x++) { seeds += push(x) + push((h - 1) * w + x); } for (let y = 1; y < h - 1; y++) { seeds += push(y * w) + push(y * w + w - 1); }
-  while (sp) { const p = stack[--sp], x = p % w, y = (p / w) | 0; if (x > 0) push(p - 1); if (x < w - 1) push(p + 1); if (y > 0) push(p - w); if (y < h - 1) push(p + w); }
-  const frac = cnt / n, ok = frac > 0.1 && frac < 0.88 && seeds > (2 * (w + h)) * 0.55;
-  const out = document.createElement('canvas'); out.width = w; out.height = h; const o = out.getContext('2d'), od = o.createImageData(w, h);
-  for (let p = 0; p < n; p++) {
-    const i = p * 4; od.data[i] = px[i]; od.data[i + 1] = px[i + 1]; od.data[i + 2] = px[i + 2]; od.data[i + 3] = 255;
-    if (seen[p]) od.data[i + 3] = 0;
-    else { const x = p % w, y = (p / w) | 0; if ((x > 0 && seen[p - 1]) || (x < w - 1 && seen[p + 1]) || (y > 0 && seen[p - w]) || (y < h - 1 && seen[p + w])) od.data[i + 3] = 150; } // borda suave
+  const W = src.width, H = src.height, k = Math.min(1, 280 / Math.max(W, H)), w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k)), n = w * h;
+  const sm = document.createElement('canvas'); sm.width = w; sm.height = h; const sg = sm.getContext('2d'); sg.imageSmoothingQuality = 'high'; sg.drawImage(src, 0, 0, w, h);
+  const px = sg.getImageData(0, 0, w, h).data, R = i => px[i * 4], G = i => px[i * 4 + 1], B = i => px[i * 4 + 2];
+  const d2 = (i, c) => { const a = R(i) - c[0], b = G(i) - c[1], e = B(i) - c[2]; return a * a + b * b + e * e; };
+  const kmeans = (idx, K) => {
+    if (!idx.length) return [];
+    const step = Math.max(1, idx.length / 3000 | 0), S = []; for (let j = 0; j < idx.length; j += step) S.push(idx[j]);
+    let C = []; for (let c = 0; c < K; c++) { const i = S[(c * S.length / K) | 0]; C.push([R(i), G(i), B(i)]); }
+    for (let it = 0; it < 8; it++) {
+      const acc = C.map(() => [0, 0, 0, 0]);
+      for (const i of S) { let b = 0, bd = 1e9; C.forEach((c, j) => { const d = d2(i, c); if (d < bd) { bd = d; b = j; } }); const a = acc[b]; a[0] += R(i); a[1] += G(i); a[2] += B(i); a[3]++; }
+      C = C.map((c, j) => acc[j][3] ? [acc[j][0] / acc[j][3], acc[j][1] / acc[j][3], acc[j][2] / acc[j][3]] : c);
+    }
+    const cnt = C.map(() => 0); for (const i of S) { let b = 0, bd = 1e9; C.forEach((c, j) => { const d = d2(i, c); if (d < bd) { bd = d; b = j; } }); cnt[b]++; }
+    return C.filter((c, j) => cnt[j] >= S.length * 0.04); // ignora grupos minúsculos (ex.: cabelo que encosta na borda)
+  };
+  const near = (i, C, t) => C.some(c => d2(i, c) < t * t);
+  const band = Math.max(2, Math.round(0.035 * Math.min(w, h))), edge = [], top = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { if (x < band || x >= w - band || y < band) edge.push(y * w + x); else if (y >= h - band) top.push(y * w + x); }
+  let bgC = kmeans(edge, 6); if (!bgC.length) return { canvas: src, ok: false };
+  const bgSeed = new Uint8Array(n), fgSeed = new Uint8Array(n); let bgN = 0;
+  for (const i of edge) if (near(i, bgC, 42)) { bgSeed[i] = 1; bgN++; }
+  for (const i of top) if (near(i, bgC, 34)) { bgSeed[i] = 1; bgN++; } // embaixo só vale se for da cor do fundo: o corpo costuma tocar essa borda
+  const fgIdx = []; for (let y = (h * 0.3) | 0; y < h * 0.72; y++) for (let x = (w * 0.34) | 0; x < w * 0.66; x++) { const i = y * w + x; if (!near(i, bgC, 26)) { fgSeed[i] = 1; fgIdx.push(i); } }
+  if (fgIdx.length < n * 0.02 || bgN < (2 * (w + h)) * band * 0.25) return { canvas: src, ok: false };
+  const bg0 = bgC.slice(); let fgC = kmeans(fgIdx, 7);
+  // vizinhança: peso alto onde a cor é parecida, baixo nos contornos
+  let sum = 0, cn = 0; for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) { const i = y * w + x; sum += d2(i, [R(i + 1), G(i + 1), B(i + 1)]) + d2(i, [R(i + w), G(i + w), B(i + w)]); cn += 2; }
+  const beta = 1 / (2 * (sum / cn) + 1e-6), wR = new Float32Array(n), wD = new Float32Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (x < w - 1) wR[i] = Math.exp(-beta * d2(i, [R(i + 1), G(i + 1), B(i + 1)])); if (y < h - 1) wD[i] = Math.exp(-beta * d2(i, [R(i + w), G(i + w), B(i + w)])); }
+  const sig = z => 1 / (1 + Math.exp(-z)), z0 = new Float32Array(n);
+  let p = new Float32Array(n), q = new Float32Array(n);
+  for (let round = 0; round < 4; round++) {
+    for (let i = 0; i < n; i++) {
+      if (bgSeed[i]) { z0[i] = -12; continue; } if (fgSeed[i]) { z0[i] = 12; continue; }
+      let dB = 1e9, dF = 1e9; for (const c of bgC) { const d = d2(i, c); if (d < dB) dB = d; } for (const c of fgC) { const d = d2(i, c); if (d < dF) dF = d; }
+      z0[i] = (Math.sqrt(dB) - Math.sqrt(dF)) / 14;
+    }
+    for (let i = 0; i < n; i++) p[i] = sig(z0[i]);
+    for (let it = 0; it < 24; it++) {
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x; if (bgSeed[i] || fgSeed[i]) { q[i] = p[i]; continue; }
+        let s = 0; if (x > 0) s += wR[i - 1] * (2 * p[i - 1] - 1); if (x < w - 1) s += wR[i] * (2 * p[i + 1] - 1); if (y > 0) s += wD[i - w] * (2 * p[i - w] - 1); if (y < h - 1) s += wD[i] * (2 * p[i + w] - 1);
+        q[i] = sig(z0[i] + 2.2 * s);
+      }
+      const t = p; p = q; q = t;
+    }
+    if (round === 3) break;
+    // reaprende as cores com o que foi classificado
+    const fi = [], bi = []; for (let i = 0; i < n; i++) { if (p[i] > 0.85) fi.push(i); else if (p[i] < 0.15) bi.push(i); }
+    if (fi.length < n * 0.02 || bi.length < n * 0.02) break;
+    fgC = kmeans(fi, 7); bgC = kmeans(bi, 7);
   }
+  // segunda opinião: o fundo é liso e vai até a borda; o contorno/cabelo do personagem barra a inundação. O que a inundação não alcança fica (melhor sobrar fundo do que cortar corpo).
+  const gr = new Float32Array(n); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x, c = [R(i), G(i), B(i)]; let g = 0; if (x > 0) g = Math.max(g, d2(i - 1, c)); if (x < w - 1) g = Math.max(g, d2(i + 1, c)); if (y > 0) g = Math.max(g, d2(i - w, c)); if (y < h - 1) g = Math.max(g, d2(i + w, c)); gr[i] = g; }
+  const fl = new Uint8Array(n), fs = []; for (let i = 0; i < n; i++) if (bgSeed[i]) { fl[i] = 1; fs.push(i); }
+  while (fs.length) { const c = fs.pop(), x = c % w, y = (c / w) | 0; for (const nb of [x > 0 ? c - 1 : -1, x < w - 1 ? c + 1 : -1, y > 0 ? c - w : -1, y < h - 1 ? c + w : -1]) if (nb >= 0 && !fl[nb] && gr[nb] < 24 * 24 && near(nb, bg0, 40)) { fl[nb] = 1; fs.push(nb); } }
+  for (let i = 0; i < n; i++) if (!fl[i]) p[i] = Math.max(p[i], 0.6);
+  // só o maior bloco (mais blocos grandes ligados a ele), e fecha buracos pequenos dentro do personagem
+  let m = new Uint8Array(n); for (let i = 0; i < n; i++) m[i] = p[i] > 0.5 ? 1 : 0;
+  const lab = new Int32Array(n), sizes = [0]; let L = 0;
+  for (let s0 = 0; s0 < n; s0++) { if (!m[s0] || lab[s0]) continue; L++; let sz = 0; const st = [s0]; lab[s0] = L; while (st.length) { const c = st.pop(); sz++; const x = c % w, y = (c / w) | 0; for (const nb of [x > 0 ? c - 1 : -1, x < w - 1 ? c + 1 : -1, y > 0 ? c - w : -1, y < h - 1 ? c + w : -1]) if (nb >= 0 && m[nb] && !lab[nb]) { lab[nb] = L; st.push(nb); } } sizes[L] = sz; }
+  const big = Math.max(...sizes), keep = sizes.map(s => s >= big * 0.12 && s > 0);
+  for (let i = 0; i < n; i++) m[i] = m[i] && keep[lab[i]] ? 1 : 0;
+  const out0 = new Uint8Array(n), st2 = []; // fundo ligado à borda
+  for (let i = 0; i < n; i++) { const x = i % w, y = (i / w) | 0; if (!m[i] && (x === 0 || y === 0 || x === w - 1 || y === h - 1)) { out0[i] = 1; st2.push(i); } }
+  while (st2.length) { const c = st2.pop(), x = c % w, y = (c / w) | 0; for (const nb of [x > 0 ? c - 1 : -1, x < w - 1 ? c + 1 : -1, y > 0 ? c - w : -1, y < h - 1 ? c + w : -1]) if (nb >= 0 && !m[nb] && !out0[nb]) { out0[nb] = 1; st2.push(nb); } }
+  const lab2 = new Int32Array(n); // buracos internos: só fecha os pequenos (vão grande entre braço e corpo continua vazado)
+  for (let s0 = 0; s0 < n; s0++) { if (m[s0] || out0[s0] || lab2[s0]) continue; const comp = [s0]; lab2[s0] = 1; for (let a = 0; a < comp.length; a++) { const c = comp[a], x = c % w, y = (c / w) | 0; for (const nb of [x > 0 ? c - 1 : -1, x < w - 1 ? c + 1 : -1, y > 0 ? c - w : -1, y < h - 1 ? c + w : -1]) if (nb >= 0 && !m[nb] && !out0[nb] && !lab2[nb]) { lab2[nb] = 1; comp.push(nb); } } if (comp.length < n * 0.03) for (const c of comp) m[c] = 1; }
+  let fgN = 0; for (let i = 0; i < n; i++) fgN += m[i];
+  const ok = fgN > n * 0.08 && fgN < n * 0.93;
+  // máscara suave: borra 1 pixel no tamanho pequeno, sobe para o tamanho real e afia a borda
+  const mc = document.createElement('canvas'); mc.width = w; mc.height = h; const mg = mc.getContext('2d'), md = mg.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let s = 0, c = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h) { s += m[yy * w + xx]; c++; } } const v = Math.round(255 * s / c), i = (y * w + x) * 4; md.data[i] = md.data[i + 1] = md.data[i + 2] = v; md.data[i + 3] = 255; }
+  mg.putImageData(md, 0, 0);
+  const big2 = document.createElement('canvas'); big2.width = W; big2.height = H; const bg2 = big2.getContext('2d'); bg2.imageSmoothingQuality = 'high'; bg2.drawImage(mc, 0, 0, W, H);
+  const ma = bg2.getImageData(0, 0, W, H).data, out = document.createElement('canvas'); out.width = W; out.height = H; const o = out.getContext('2d');
+  o.drawImage(src, 0, 0); const od = o.getImageData(0, 0, W, H), N = W * H;
+  for (let i = 0; i < N; i++) { const t = Math.min(1, Math.max(0, (ma[i * 4] / 255 - 0.3) / 0.4)); od.data[i * 4 + 3] = Math.round(255 * t * t * (3 - 2 * t)); }
   o.putImageData(od, 0, 0); return { canvas: out, ok };
 }
 const dur = ms => ms * (SET?.theme.motion ?? 1);

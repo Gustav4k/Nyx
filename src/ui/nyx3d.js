@@ -354,11 +354,6 @@ const Nyx3D = (() => {
             const gr = g.createRadialGradient(0, 0, 0, 0, 0, c.width / 2); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(0.72, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
             g.fillStyle = gr; g.fillRect(-c.width, -c.width, c.width * 2, c.width * 2); g.restore(); src = c;
           }
-          if (mode !== 'oval') { // imagem cortada na altura do busto: esfuma a borda de baixo (se ela chegar até o fim da imagem)
-            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-            const row = g.getImageData(0, c.height - 2, c.width, 1).data; let solid = 0; for (let i = 3; i < row.length; i += 4) if (row[i] > 128) solid++;
-            if (solid > c.width * 0.25) { g.globalCompositeOperation = 'destination-in'; const gr = g.createLinearGradient(0, c.height * 0.84, 0, c.height); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height); src = c; }
-          }
           const tex = new T.Texture(src); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.needsUpdate = true;
           picMat.map = tex; picMat.needsUpdate = true;
           const asp = img.width / img.height, H = asp < 0.8 ? 2.6 : 2.0; body.scale.set(Math.min(1.7, H * asp), H, 1); refit(); // imagens altas (corpo inteiro) ficam maiores
