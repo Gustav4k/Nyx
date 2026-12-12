@@ -943,6 +943,7 @@ async function importPicture() {
   const cut = autoCut(c);
   const r = await nyx.call('mascot:save', { name: f.name, orig: c.toDataURL('image/png'), cut: cut.ok ? cut.canvas.toDataURL('image/png') : null, mode: cut.ok ? 'cut' : 'oval' });
   await nyx.call('settings:many', [['mascot.kind', 'picture'], ['mascot.image', r.id], ['mascot.imageMode', r.mode]]);
+  try { await cutEditor(r.id); } catch (e) { toast('Mascote', e.message); } // deixa corrigir o recorte à mão logo após importar
   return cut.ok;
 }
 function pictureCard() {
@@ -960,11 +961,13 @@ function pictureCard() {
     const b = h('button', { class: S.mascot.imageMode === m ? 'on' : '' }, l);
     b.onclick = async () => { try { if (S.mascot.image) await nyx.call('mascot:mode', S.mascot.image, m); await set('mascot.imageMode', m); } catch (e) { toast('Mascote', e.message); } };
     return b; }));
+  const edt = h('button', { class: 'btn', html: icon('edit', 15) + 'Editar recorte…' });
+  edt.onclick = async () => { if (!S.mascot.image) return toast('Mascote', 'Escolha uma imagem na galeria primeiro.'); edt.disabled = true; try { await cutEditor(S.mascot.image); paint(); } catch (e) { toast('Mascote', e.message); } edt.disabled = false; };
   const imp = h('button', { class: 'btn pri', html: icon('plus', 15) + 'Escolher imagem…' });
   imp.onclick = async () => { imp.disabled = true; try { const ok = await importPicture(); if (ok === false) toast('Imagem importada', 'O fundo não deu para recortar sozinho: usei a moldura oval.'); } catch (e) { toast('Mascote', e.message); } imp.disabled = false; };
   box.append(h('h3', { style: { margin: 0 } }, 'Imagem do mascote'), grid,
     h('p', { class: 'muted', style: { margin: 0, fontSize: '12.5px' } }, 'Qualquer imagem (PNG, JPG, WebP…) vira um mascote animado: respira, o cabelo balança, ela olha para o mouse, pula, gira e reage. As imagens ficam só no seu PC.'),
-    imp, h('div', { class: 'row wrap' }, h('span', { class: 'muted' }, 'Mostrar'), modeSeg),
+    h('div', { class: 'row wrap' }, imp, edt), h('div', { class: 'row wrap' }, h('span', { class: 'muted' }, 'Mostrar'), modeSeg),
     h('div', { class: 'row wrap' }, h('span', { class: 'muted' }, 'Personalidade'), seg('mascot.persona', [['tsun', 'Tsundere'], ['cute', 'Fofinha'], ['dark', 'Sombria']])));
   return box;
 }

@@ -357,3 +357,8 @@ table.t tr { transition: background .2s; } table.t tbody tr:hover { background: 
 .pic.on { border-color: var(--acc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 35%, transparent); }
 .pic .thumb { width: 88px; height: 100px; padding: 0; border: 0; border-radius: 10px; cursor: pointer; background: repeating-conic-gradient(#2a2d36 0 25%, #1f2128 0 50%) 50% / 12px 12px; }
 .pic .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ce { display: grid; gap: 10px; min-width: 0; }
+.ce input[type=range] { width: 120px; }
+.ce-stage { position: relative; overflow: auto; max-height: 440px; max-width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #0b0c10; touch-action: none; }
+.ce-view { display: block; margin: 0 auto; }
+.ce-ring { position: absolute; display: none; pointer-events: none; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; transform: translate(-50%, -50%); }

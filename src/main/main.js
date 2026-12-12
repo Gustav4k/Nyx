@@ -875,6 +875,16 @@ const API = {
     if (mode === 'cut' && !fs.existsSync(mFile(id, true))) throw new Error('Esta imagem não tem recorte.');
     x.mode = mode; writeMIndex(list); return mode;
   },
+  'mascot:orig': (e, id) => { // para o editor de recorte: imagem original e o recorte atual
+    if (!okMid(id) || !readMIndex().some(i => i.id === id)) throw new Error('imagem não encontrada');
+    return { orig: pngUrl(mFile(id)), cut: fs.existsSync(mFile(id, true)) ? pngUrl(mFile(id, true)) : null };
+  },
+  'mascot:recut': (e, id, url) => {
+    const list = readMIndex(), x = list.find(i => i.id === id); if (!x) throw new Error('imagem não encontrada');
+    fs.writeFileSync(mFile(id, true), fromPngUrl(url)); x.mode = 'cut'; writeMIndex(list);
+    if (S().mascot.image === id) { for (const v of ['', id]) { store.setSetting('mascot.image', v); afterSetting('mascot.image'); } store.setSetting('mascot.imageMode', 'cut'); afterSetting('mascot.imageMode'); } // recarrega o mascote com o recorte novo
+    return true;
+  },
   'mascot:remove': (e, id) => {
     if (!okMid(id)) throw new Error('imagem inválida');
     writeMIndex(readMIndex().filter(i => i.id !== id)); for (const f of [mFile(id), mFile(id, true)]) fs.rmSync(f, { force: true });
