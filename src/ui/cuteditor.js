@@ -7,8 +7,8 @@ async function cutEditor(id) {
   const oi = await load(d.orig), W = oi.width, H = oi.height;
   const orig = document.createElement('canvas'); orig.width = W; orig.height = H; orig.getContext('2d', { willReadFrequently: true }).drawImage(oi, 0, 0);
   const cut = document.createElement('canvas'); cut.width = W; cut.height = H; const cg = cut.getContext('2d', { willReadFrequently: true });
-  const auto = () => { const r = autoCut(orig); cg.clearRect(0, 0, W, H); cg.drawImage(r.ok ? r.canvas : orig, 0, 0); };
-  if (d.cut) cg.drawImage(await load(d.cut), 0, 0); else auto();
+  const auto = async () => { const r = await smartCut(orig); cg.clearRect(0, 0, W, H); cg.drawImage(r.ok ? r.canvas : orig, 0, 0); };
+  if (d.cut) cg.drawImage(await load(d.cut), 0, 0); else await auto();
   const od = orig.getContext('2d').getImageData(0, 0, W, H).data;
 
   const view = h('canvas', { width: W, height: H, class: 'ce-view' }), vg = view.getContext('2d');
@@ -65,7 +65,7 @@ async function cutEditor(id) {
     h('p', { class: 'muted', style: { margin: 0, fontSize: '12.5px' } }, 'Apagar tira o que sobrou, Restaurar devolve o que foi cortado, e a Varinha apaga de uma vez a área de cor parecida onde você clicar (bom para o fundo).'),
     h('div', { class: 'row wrap' }, toolSeg,
       tb('Desfazer', 'refresh', () => { const s = snaps.pop(); if (s) { cg.putImageData(s, 0, 0); draw(); } }),
-      tb('Recorte automático', 'edit', () => { snap(); auto(); draw(); }),
+      tb('Recorte automático', 'edit', async () => { snap(); try { await auto(); } catch (e) { toast('Mascote', e.message); } draw(); }),
       tb('Mudar fundo', 'plus', () => { bgI = (bgI + 1) % BG.length; paintBg(); })),
     h('div', { class: 'row wrap' }, h('span', { class: 'muted' }, 'Pincel'), slider(4, Math.round(Math.max(W, H) / 5), brush, v => { brush = v; size(); }),
       h('span', { class: 'muted' }, 'Tolerância da varinha'), slider(4, 90, tol, v => { tol = v; }),

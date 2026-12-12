@@ -10,6 +10,8 @@ Agente pessoal para Windows: ilha dinâmica no topo da tela, mascote 3D, chat co
 - **Cuida do PC**: procura vírus com o antivírus do Windows, mostra o que ocupa o disco, o que deixa o PC lento e o que inicia com o Windows.
 - **Voz natural** que roda no próprio PC (Piper) e comando de voz.
 - **Ilha dinâmica** e **mascote 3D** (pode desligar), tema escuro personalizável e 6 idiomas.
+- **Mascote a partir de uma imagem**, com o fundo recortado por IA no próprio PC, editor de recorte e falas escritas por você.
+- **Explica a tela** quando você pede (Alt+Shift+E; vem desligado).
 - **Avisa de atualizações** publicadas aqui no GitHub.
 
 Nada é apagado ou mudado sem você confirmar. Chaves de API e conversas ficam cifradas no seu usuário do Windows.
@@ -25,8 +27,8 @@ npm install
 npm start
 ```
 
-Testes: `npm test`. Instalador: `npm run dist`.
+Testes: `npm test` (lógica) e `npm run test:ui` (abre o app num perfil temporário e confere as telas). Instalador: `npm run dist`.
 
 ## Licença
 
-MIT
+MIT. O modelo de recorte `assets/u2netp.onnx` é o U²-Net, sob Apache 2.0 (ver `assets/u2netp-LICENSE.txt`).

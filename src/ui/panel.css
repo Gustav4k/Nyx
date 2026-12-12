@@ -362,3 +362,5 @@ table.t tr { transition: background .2s; } table.t tbody tr:hover { background: 
 .ce-stage { position: relative; overflow: auto; max-height: 440px; max-width: 100%; border-radius: 12px; border: 1px solid var(--line); background: #0b0c10; touch-action: none; }
 .ce-view { display: block; margin: 0 auto; }
 .ce-ring { position: absolute; display: none; pointer-events: none; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; transform: translate(-50%, -50%); }
+
+.dropzone.drop { outline: 2px dashed color-mix(in srgb, var(--acc) 60%, transparent); outline-offset: -6px; }

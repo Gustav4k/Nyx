@@ -143,6 +143,31 @@ t('comandos rápidos (timer, alarme, lembrete, contas, conversões)', () => {
   assert.strictEqual(q.calc('process.exit()'), null); // nada de código: só números e operadores
 });
 
+t('IPC: id de mascote, origem da chamada e PNG conferidos', () => {
+  const { okMid, trustedUrl, pngFromUrl, MAX_SIDE } = require('../src/main/safe'), { pathToFileURL } = require('url');
+  for (const ok of ['ruiva001', 'abcd', 'a1b2c3d4e5f6g7h8']) assert.ok(okMid(ok), ok);
+  for (const bad of ['', 'abc', '../x', 'a.png', 'ABCDEF', 'a/b', 'x'.repeat(17), null, 5, ['abcd']]) assert.ok(!okMid(bad), String(bad));
+  const ui = path.resolve(__dirname, '../src/ui'), at = f => pathToFileURL(path.join(ui, f)).href;
+  assert.ok(trustedUrl(at('panel.html'), ui));
+  for (const bad of ['https://evil.com/src/ui/panel.html', 'file:///C:/tmp/' + ui.replace(/\\/g, '/') + '/a.html', pathToFileURL(ui).href + '/../main/x.html', pathToFileURL(ui + '-falso/a.html').href, '']) assert.ok(!trustedUrl(bad, ui), bad);
+  const png = (w, h) => { const b = Buffer.alloc(40); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(0x0d0a1a0a, 4); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return 'data:image/png;base64,' + b.toString('base64'); };
+  assert.ok(Buffer.isBuffer(pngFromUrl(png(100, 100))));
+  for (const bad of [png(MAX_SIDE + 1, 10), png(10, 0), png(100000, 100000), 'data:image/jpeg;base64,AAAA', 'data:image/png;base64,AAAA', 'data:image/png;base64,<x>', null]) assert.throws(() => pngFromUrl(bad), String(bad).slice(0, 40));
+});
+t('falas próprias: só situações conhecidas, limpas e com limite', () => {
+  const { clean, MAX_LINES, MAX_LEN } = require('../src/main/persona');
+  const out = clean({ greeting: ['  Oi!  ', '', 7, 'a\nb\u202e'], pet: Array(500).fill('x'.repeat(999)), trick: 'não é lista', invented: ['x'], __proto__: { land: ['y'] } });
+  assert.deepStrictEqual(Object.keys(out), ['greeting', 'pet']);
+  assert.deepStrictEqual(out.greeting, ['Oi!', 'a b']);
+  assert.strictEqual(out.pet.length, MAX_LINES); assert.strictEqual(out.pet[0].length, MAX_LEN);
+  assert.deepStrictEqual(clean(null), {}); assert.deepStrictEqual(clean('x'), {});
+});
+t('modelo do recorte é o original e ver a tela começa desligado', () => {
+  assert.ok(require('../src/main/cutmodel').model().byteLength > 4e6);
+  assert.strictEqual(store.DEFAULTS.settings.perms.seeScreen, false);
+  assert.strictEqual(store.DEFAULTS.settings.hotkeys.screen, 'Alt+Shift+E');
+});
+
 setTimeout(() => { // o salvamento é atrasado 300 ms: espera ele antes de apagar a pasta de teste
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${n} testes passaram.`);

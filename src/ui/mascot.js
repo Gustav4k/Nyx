@@ -16,6 +16,8 @@
   const PERSONA = S.mascot.kind === 'wraith' ? 'dark' : S.mascot.kind === 'picture' ? (S.mascot.persona || 'tsun') : 'cute';
   const DARK = PERSONA === 'dark', TSUN = PERSONA === 'tsun', SW = DARK && S.mascot.swear !== false; // SW: palavrões ligados
   document.body.classList.toggle('dark', DARK); document.body.classList.toggle('tsun', TSUN);
+  const C = await nyx.call('persona:get').catch(() => ({})); // falas escritas por você (Ajustes → Mascote); vazio = as da personalidade
+  const own = (k, d) => C[k]?.length ? C[k] : d;
   // efeitos (Z do cochilo, corações, confete) na altura da cabeça de verdade
   const placeFx = () => { const r = body.bodyRect(); ghost.style.setProperty('--head', (r.top * 100).toFixed(1) + '%'); ghost.style.setProperty('--headR', ((1 - r.right) * 100 + 4).toFixed(1) + '%'); };
   requestAnimationFrame(placeFx); addEventListener('resize', placeFx);
@@ -132,7 +134,7 @@
       petSum = 0; petCool = now + 6000; lastPlay = Date.now();
       body.setMood('done'); body.trick('love'); hearts(); say(pick(T_PET), { ms: 3000 });
       setTimeout(() => body.mood === 'done' && body.setMood('idle'), 2400);
-    } else if (petSum > (DARK ? 450 : 700) && body.mood === 'sleep') { petSum = 0; body.setMood(DARK ? 'alert' : 'idle'); $('#zzz').classList.remove('on'); body.trick(DARK ? 'rattle' : 'jump'); say(L_WAKE, { ms: 2500 }); if (DARK) setTimeout(() => body.setMood('idle'), 1700); }
+    } else if (petSum > (DARK ? 450 : 700) && body.mood === 'sleep') { petSum = 0; body.setMood(DARK ? 'alert' : 'idle'); $('#zzz').classList.remove('on'); body.trick(DARK ? 'rattle' : 'jump'); say(pick(own('wake', [L_WAKE])), { ms: 2500 }); if (DARK) setTimeout(() => body.setMood('idle'), 1700); }
   }
   // rodinha do mouse em cima dele: cócegas
   let tickCool = 0;
@@ -145,7 +147,7 @@
     body.trick(n);
     if (TSUN && (n === 'hmph' || n === 'stomp')) { // emburrada: vira o rosto ou bate o pé
       if (n === 'stomp') { body.setMood('alert'); setTimeout(() => body.mood === 'alert' && body.setMood('idle'), 1000); }
-      say(pick(T_HMPH), { ms: 2200 }); return;
+      say(pick(own('trick', T_HMPH)), { ms: 2200 }); return;
     }
     if (DARK) { // truques da Sombra: olhar fulminante, crescer em cima de você, virar as costas, suspirar
       if (n === 'glare' || n === 'loom') { body.setMood('alert'); setTimeout(() => body.mood === 'alert' && body.setMood('idle'), 1600); }
@@ -184,6 +186,7 @@
   setInterval(async () => {
     if (!S.mascot.talk || bubble.classList.contains('on') || body.mood === 'sleep' || performance.now() < nextTip) return;
     nextTip = performance.now() + (12 + Math.random() * 8) * 60000;
+    if (C.idle?.length && Math.random() < 0.5) { body.trick(DARK ? 'glare' : 'wave'); return say(pick(C.idle), { ms: 8000 }); }
     try { const tip = Math.random() < 0.35 ? null : await nyx.call('mascot:tip', DARK ? 'dark' : TSUN ? 'tsun' : ''); if (tip) { body.trick(DARK ? 'glare' : 'wave'); say(tip, { ms: 8000 }); } else if (S.mascot.tricks) { body.trick(DARK ? 'sigh' : 'nod'); say(tx(DARK ? 'Quer ouvir uma piada? Não? Vou contar assim mesmo.' : 'Quer ouvir uma piada?') + ' ' + joke(), { ms: 10000 }); } } catch {} // sem dica: às vezes conta uma piada
   }, 30000);
   // botões de brincadeira no balão
@@ -191,7 +194,7 @@
     const b = e.target.closest('button'); if (!b) return;
     const k = b.dataset.fun; lastPlay = Date.now();
     if (DARK && k === 'chase') { close(); hunt = { until: performance.now() + 15000 }; body.setMood('alert'); body.trick('loom'); say(tx('Corre. Eu vou te pegar.'), { ms: 2500 }); return; }
-    if (k === 'trick') { if (TSUN) { say(tx('N-não é por você que eu estou fazendo isso, baka!'), { ms: 2500 }); setTimeout(() => doTrick(nextTrickName(), false), 900); } else { const n = nextTrickName(); doTrick(n, true); } }
+    if (k === 'trick') { if (TSUN) { say(pick(own('trick', [tx('N-não é por você que eu estou fazendo isso, baka!')])), { ms: 2500 }); setTimeout(() => doTrick(nextTrickName(), false), 900); } else { const n = nextTrickName(); doTrick(n, true); } }
     else if (k === 'joke') { body.trick(DARK ? 'sigh' : 'nod'); say((TSUN ? tx('Quer ouvir uma piada?') + ' ' : '') + joke(), { ms: 9000 }); }
     else if (k === 'coin') { body.trick(DARK ? 'glare' : 'spin'); setTimeout(() => say(Math.random() < 0.5 ? L_HEADS : L_TAILS, { ms: 3000 }), 900); }
     else if (k === 'chase') { close(); chase = { until: performance.now() + 20000 }; body.setMood('alert'); body.trick('jump'); say(tx('Tenta me pegar! Você tem 20 segundos!'), { ms: 3000 }); setTimeout(() => body.mood === 'alert' && body.setMood('idle'), 1500); }
@@ -236,19 +239,19 @@
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const TSMAP = {"Hehe, que carinho bom!": "N-não é como se eu tivesse gostado disso, baka!", "Aaah, eu adoro isso!": "T-tá bom, mas só mais um pouquinho… quer dizer, PARE!", "Você é o melhor!": "N-não pense que eu gosto de você! Só… não é horrível.", "Mais um pouquinho, vai!": "B-baka! Não precisa parar tão rápido… quer dizer, pare!", "Hihi! Cócegas não!": "Kyaa!? B-baka! Isso faz cócegas!", "Para, para! Hahaha!": "P-para com isso, idiota! Hahaha… n-não ri de mim!", "Ei, isso faz cócegas!": "I-idiota! Quem te deu permissão para encostar aí?!", "Uaaaaau!": "KYAAAA!!", "Lá vou eu!": "B-BAKA! Me solta!", "Socorrooo!": "M-me coloca no chão agora, seu idiota!", "Ufa… tô tonto!": "T-tonta… não foi por sua culpa… foi sim, baka!", "De novo! De novo!": "N-não vá achando que eu quis de novo, hein!", "Pousei! Nota 10?": "Hmph! Pousei perfeitamente. Não que eu precise da sua nota.", "Essa música é boa!": "N-não é como se eu gostasse dessa música ou algo assim!", "Bora dançar!": "Hmph… só vou dançar porque estou entediada!", "♪ ♫": "♪ …n-não olha!", "Tcharam!": "Hmph! Viu? Fácil demais.", "Gostou?": "N-não precisa elogiar! …mas pode, se quiser.", "Treinei muito esse!": "N-não treinei por você, baka!", "Deu cara!": "Deu cara. N-não é como se eu torcesse por isso!", "Deu coroa!": "Deu coroa. Hmph, sorte sua.", "Tirei {} no dado!": "Tirei {}. N-não que eu me importe com o resultado!", "Opa! Voltei.": "H-hã? Eu não estava dormindo! Só descansando os olhos!", "Ainda acordado?": "Ainda acordado? N-não é como se eu me preocupasse!", "Bom dia!": "Hmph, bom dia.", "Boa tarde!": "Hmph, boa tarde.", "Boa noite!": "Hmph, boa noite.", "Em que posso ajudar?": "O-o que você quer, baka?", "Ganhei! Você não me pegou. 😄": "Hmph! Claro que você não me pegou, baka!", "Ah, me pegou! Você é rápido!": "A-ah! M-me solta! Não era para você me pegar!", "Tenta me pegar! Você tem 20 segundos!": "Hmph! Tente me pegar, se for capaz! São 20 segundos, baka!", "Pedra, papel ou tesoura? Escolha:": "Vou ganhar de você, baka! Escolha:", "Pensei num número de 1 a 10. Escreva aqui embaixo o seu palpite!": "Pensei num número de 1 a 10. N-não vai acertar, baka! Escreva o palpite:", "Acertou! Era {}.": "A-acertou?! Era {}… foi sorte, baka!", "Não foi dessa vez! Era {}.": "Haha! Errou! Era {}, baka!", "Mais alto! Tenta de novo.": "Mais alto, idiota! Tenta de novo.", "Mais baixo! Tenta de novo.": "Mais baixo, idiota! Tenta de novo.", "Empate!": "E-empate?! Hmph, foi só azar!", "Você ganhou!": "V-você ganhou?! Isso não conta! …de novo!", "Eu ganhei!": "Eu ganhei! Claro que ganhei, baka!", "Tô com saudade! Faz carinho em mim? 🥺": "N-não é como se eu estivesse com saudade! Só… você sumiu, baka.", "Ei, vamos brincar? Clique em mim!": "Ei, baka! N-não é que eu queira brincar… mas clica em mim.", "Psiu! Tô aqui se precisar.": "H-hmph! Só estou aqui porque não tinha mais nada para fazer!", "Aaaah… (bocejo) Vou tirar um cochilo.": "Hmph… não é como se eu estivesse com sono. Vou só fechar os olhos um pouquinho.", "Quer ouvir uma piada?": "Hmph! Escuta bem, só vou contar uma vez:"}; // tsundere: cada fala fofa vira uma fala de tsundere
   const tx = t => NyxI18n.tr(TSUN ? (TSMAP[t] || t) : t, S.lang);
-  const T_PET = (DARK ? ['Tira esse mouse de cima de mim.', 'Não me toque.', 'Eu não sou um bichinho de estimação.', 'Para. Agora.', ...(SW ? ['Porra, tira esse mouse de cima de mim!', 'Que saco! Para de me encostar, caramba!', 'Tira essa mão, caralho!', 'Para de me tocar, porra! Eu não sou brinquedo!'] : [])] : ['Hehe, que carinho bom!', 'Aaah, eu adoro isso!', 'Você é o melhor!', 'Mais um pouquinho, vai!']).map(tx);
-  const T_TICKLE = (DARK ? ['Isso NÃO tem graça.', 'Se fizer de novo, eu assombro o seu PC.', 'Rodinha de novo? Sério?', ...(SW ? ['Que merda é essa de rodinha?!', 'Para com essa porra, caramba!', 'Foda-se essa rodinha, para!', 'Que porra de brincadeira idiota é essa?!'] : [])] : ['Hihi! Cócegas não!', 'Para, para! Hahaha!', 'Ei, isso faz cócegas!']).map(tx);
-  const T_THROW = (DARK ? ['ME SOLTA!!', 'Você vai pagar por isso!', 'Que falta de respeito!', ...(SW ? ['ME SOLTA, PORRA!!', 'Que merda! Me põe no chão!', 'ME SOLTA, CARALHO!!', 'Filho da puta, me põe no chão!'] : [])] : ['Uaaaaau!', 'Lá vou eu!', 'Socorrooo!']).map(tx);
-  const T_LAND = (DARK ? ['Você vai se arrepender disso.', 'Anotei o seu nome.', 'Esse foi o último aviso.', ...(SW ? ['Que droga! Você vai se arrepender.', 'Caramba, vai pro inferno!', 'Vai se foder. Você vai se arrepender!', 'Puta merda, que tontura do caralho.'] : [])] : ['Ufa… tô tonto!', 'De novo! De novo!', 'Pousei! Nota 10?']).map(tx);
-  const T_MUSIC = (DARK ? ['Que barulho horrível.', 'Dá para abaixar isso?', 'Prefiro o silêncio.', ...(SW ? ['Que porcaria de música é essa?', 'Abaixa essa merda!', 'Que merda de música do caralho é essa?', 'Desliga essa porra agora!'] : [])] : ['Essa música é boa!', 'Bora dançar!', '♪ ♫']).map(tx);
-  const T_TRICK = (DARK ? ['Eu não sou palhaço.', 'Não vou fazer gracinha.', 'Pede para o outro mascote.', ...(SW ? ['Vai à merda, eu não sou palhaço.', 'Não vou fazer gracinha, porra.', 'Foda-se, eu não sou palhaço.', 'Vai se foder, não vou fazer gracinha.'] : [])] : ['Tcharam!', 'Gostou?', 'Treinei muito esse!']).map(tx);
+  const T_PET = own('pet', (DARK ? ['Tira esse mouse de cima de mim.', 'Não me toque.', 'Eu não sou um bichinho de estimação.', 'Para. Agora.', ...(SW ? ['Porra, tira esse mouse de cima de mim!', 'Que saco! Para de me encostar, caramba!', 'Tira essa mão, caralho!', 'Para de me tocar, porra! Eu não sou brinquedo!'] : [])] : ['Hehe, que carinho bom!', 'Aaah, eu adoro isso!', 'Você é o melhor!', 'Mais um pouquinho, vai!']).map(tx));
+  const T_TICKLE = own('tickle', (DARK ? ['Isso NÃO tem graça.', 'Se fizer de novo, eu assombro o seu PC.', 'Rodinha de novo? Sério?', ...(SW ? ['Que merda é essa de rodinha?!', 'Para com essa porra, caramba!', 'Foda-se essa rodinha, para!', 'Que porra de brincadeira idiota é essa?!'] : [])] : ['Hihi! Cócegas não!', 'Para, para! Hahaha!', 'Ei, isso faz cócegas!']).map(tx));
+  const T_THROW = own('throw', (DARK ? ['ME SOLTA!!', 'Você vai pagar por isso!', 'Que falta de respeito!', ...(SW ? ['ME SOLTA, PORRA!!', 'Que merda! Me põe no chão!', 'ME SOLTA, CARALHO!!', 'Filho da puta, me põe no chão!'] : [])] : ['Uaaaaau!', 'Lá vou eu!', 'Socorrooo!']).map(tx));
+  const T_LAND = own('land', (DARK ? ['Você vai se arrepender disso.', 'Anotei o seu nome.', 'Esse foi o último aviso.', ...(SW ? ['Que droga! Você vai se arrepender.', 'Caramba, vai pro inferno!', 'Vai se foder. Você vai se arrepender!', 'Puta merda, que tontura do caralho.'] : [])] : ['Ufa… tô tonto!', 'De novo! De novo!', 'Pousei! Nota 10?']).map(tx));
+  const T_MUSIC = own('music', (DARK ? ['Que barulho horrível.', 'Dá para abaixar isso?', 'Prefiro o silêncio.', ...(SW ? ['Que porcaria de música é essa?', 'Abaixa essa merda!', 'Que merda de música do caralho é essa?', 'Desliga essa porra agora!'] : [])] : ['Essa música é boa!', 'Bora dançar!', '♪ ♫']).map(tx));
+  const T_TRICK = own('trick', (DARK ? ['Eu não sou palhaço.', 'Não vou fazer gracinha.', 'Pede para o outro mascote.', ...(SW ? ['Vai à merda, eu não sou palhaço.', 'Não vou fazer gracinha, porra.', 'Foda-se, eu não sou palhaço.', 'Vai se foder, não vou fazer gracinha.'] : [])] : ['Tcharam!', 'Gostou?', 'Treinei muito esse!']).map(tx));
   const T_HMPH = ['Hmph!', 'Tch.', 'B-baka.', 'Não me olhe assim!'].map(tx);
   const T_MUTTER = ['Hmpf.', 'Tudo é tão cansativo…', 'Por que eu ainda estou aqui?', 'Silêncio. Finalmente. Quase.', ...(SW ? ['Que merda de vida… quer dizer, de morte.', 'Puta que pariu, que dia longo.', 'Droga.', 'Puta que pariu, que vida de merda.', 'Cacete, que saco de existência.'] : [])].map(tx);
   const T_FLEE = ['Chegou perto demais.', 'Some daqui.', 'Eu disse para não encostar.', ...(SW ? ['Porra, chegou perto demais!', 'Sai fora, caralho.', 'Sai de perto, caralho!', 'Eu disse para não encostar, porra!'] : [])].map(tx);
   const T_HUNT_END = ['Cansei dessa brincadeira.', 'Você foi sorte. Por hoje.', ...(SW ? ['Cansei dessa merda.', 'Cansei dessa porra toda.'] : [])].map(tx);
-  const joke = () => NyxJokes.next(S.lang, DARK); // 30 piadas por idioma (12 sombrias), sem repetir até contar todas
+  const joke = () => C.joke?.length ? pick(C.joke) : NyxJokes.next(S.lang, DARK); // 30 piadas por idioma (12 sombrias), sem repetir até contar todas
   const L_HEADS = tx(DARK ? 'Cara. Satisfeito? Agora vai embora.' : 'Deu cara!'), L_TAILS = tx(DARK ? 'Coroa. Que emoção.' : 'Deu coroa!'), L_DICE = tx(DARK ? 'Tirei {}. E daí?' : 'Tirei {} no dado!'), L_WAKE = tx(DARK ? 'Quem ousou me acordar?' : 'Opa! Voltei.');
-  const greeting = () => { const h = new Date().getHours(); if (DARK) return tx(pick(['O que você quer?', 'Fala logo.', 'Estou ocupado assombrando.', 'Hmpf. Pode falar.', ...(SW ? ['Que porra você quer?', 'Fala logo, caramba.', 'Que caralho você quer?', 'Fala logo, porra.'] : [])])); return tx(h < 5 ? 'Ainda acordado?' : h < 12 ? 'Bom dia!' : h < 18 ? 'Boa tarde!' : 'Boa noite!') + ' ' + tx('Em que posso ajudar?'); }; // cada pedaço traduzido (a frase inteira não estava no dicionário)
+  const greeting = () => { const h = new Date().getHours(); if (C.greeting?.length) return pick(C.greeting); if (DARK) return tx(pick(['O que você quer?', 'Fala logo.', 'Estou ocupado assombrando.', 'Hmpf. Pode falar.', ...(SW ? ['Que porra você quer?', 'Fala logo, caramba.', 'Que caralho você quer?', 'Fala logo, porra.'] : [])])); return tx(h < 5 ? 'Ainda acordado?' : h < 12 ? 'Bom dia!' : h < 18 ? 'Boa tarde!' : 'Boa noite!') + ' ' + tx('Em que posso ajudar?'); }; // cada pedaço traduzido (a frase inteira não estava no dicionário)
   // marcas de raiva (no lugar dos corações) e fuga do cursor
   function angerMarks() {
     for (let i = 0; i < 4; i++) {
@@ -288,7 +291,7 @@
   // saudade: muito tempo sem brincar (com você por perto), ele pede atenção — no máximo a cada 2 h
   setInterval(() => {
     if (!S.mascot.tricks || !S.mascot.talk || body.mood !== 'idle' || bubble.classList.contains('on')) return;
-    if (Date.now() - lastPlay > 2 * 3600e3) { lastPlay = Date.now(); body.trick(DARK ? 'sigh' : 'wave'); say(pick(DARK ? [tx('Finalmente, silêncio… Você ainda existe?'), tx('Sumiu, hein? Não que eu tenha sentido falta.'), tx('Ah, você de novo.')] : [tx('Tô com saudade! Faz carinho em mim? 🥺'), tx('Ei, vamos brincar? Clique em mim!'), tx('Psiu! Tô aqui se precisar.')]), { ms: 7000 }); }
+    if (Date.now() - lastPlay > 2 * 3600e3) { lastPlay = Date.now(); body.trick(DARK ? 'sigh' : 'wave'); say(pick(own('idle', DARK ? [tx('Finalmente, silêncio… Você ainda existe?'), tx('Sumiu, hein? Não que eu tenha sentido falta.'), tx('Ah, você de novo.')] : [tx('Tô com saudade! Faz carinho em mim? 🥺'), tx('Ei, vamos brincar? Clique em mim!'), tx('Psiu! Tô aqui se precisar.')])), { ms: 7000 }); }
   }, 60000);
   $('#bclose').onclick = close;
   $('#bopen').onclick = () => { nyx.call('panel:show', 'chat'); close(); };
@@ -362,8 +365,8 @@
     const h = new Date().getHours(), night = S.mascot.sleepAtNight && (h >= 0 && h < 6);
     const sleepy = s.idle > 300000 || (night && s.idle > 60000);
     $('#zzz').classList.toggle('on', sleepy);
-    if (sleepy && body.mood !== 'sleep' && !dozing) { dozing = true; setTimeout(() => { dozing = false; }, 1500); say(tx(DARK ? 'Vou dormir. Não me incomode.' : 'Aaaah… (bocejo) Vou tirar um cochilo.'), { ms: 3000 }); body.trick(DARK ? 'sigh' : 'nod'); setTimeout(() => body.setMood('sleep'), 1200); target = { ...home }; chase = null; }
-    else if (!sleepy && body.mood === 'sleep') { body.setMood('idle'); body.bump(1); say(tx(DARK ? 'Voltou. Que pena.' : 'Opa! Voltei.'), { ms: 2500 }); }
+    if (sleepy && body.mood !== 'sleep' && !dozing) { dozing = true; setTimeout(() => { dozing = false; }, 1500); say(pick(own('sleep', [tx(DARK ? 'Vou dormir. Não me incomode.' : 'Aaaah… (bocejo) Vou tirar um cochilo.')])), { ms: 3000 }); body.trick(DARK ? 'sigh' : 'nod'); setTimeout(() => body.setMood('sleep'), 1200); target = { ...home }; chase = null; }
+    else if (!sleepy && body.mood === 'sleep') { body.setMood('idle'); body.bump(1); say(pick(own('wake', [tx(DARK ? 'Voltou. Que pena.' : 'Opa! Voltei.')])), { ms: 2500 }); }
   });
 
   nyx.on('sense', s => { const on = s.media?.status === 'Playing'; if (on && !musicOn && S.mascot.tricks) nextTrick = performance.now() + 2000; musicOn = on; });

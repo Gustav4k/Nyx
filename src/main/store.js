@@ -12,9 +12,9 @@ const DEFAULTS = {
     weather: { city: 'Brasília', lat: -15.7797, lon: -47.9297, unit: 'C' },
     ai: { provider: 'claude-code', model: '', effort: 'medium', persona: '', ccModel: 'haiku', customUrl: '', turbo: '' }, // turbo: serviço rápido para a conversa do dia a dia (o Claude Code fica com as tarefas)
     claude: { permissionMode: 'auto', cwd: '', model: '', keepSession: true },
-    perms: { cleanup: true, startupEdit: true, killProcess: true, antivirus: true, aiSeesSystem: true, mic: true, notifications: true, claudeCode: true },
+    perms: { seeScreen: false, cleanup: true, startupEdit: true, killProcess: true, antivirus: true, aiSeesSystem: true, mic: true, notifications: true, claudeCode: true },
     voice: { enabled: true, hotkey: 'Alt+N', model: 'whisper-base', lang: 'pt', ttsEngine: 'neural', ttsVoice: 'jeff', ttsRate: 1 },
-    hotkeys: { panel: 'Alt+Shift+N', fill: 'Alt+Shift+L' },
+    hotkeys: { panel: 'Alt+Shift+N', fill: 'Alt+Shift+L', screen: 'Alt+Shift+E' },
     logins: { enabled: true, offerSave: true, hello: true }, // gerenciador de logins
     lang: 'pt', // idioma da interface, das respostas e da voz
     startup: true,
@@ -22,6 +22,7 @@ const DEFAULTS = {
     onboarded: false,
   },
   secrets: {},
+  personaLines: {}, // falas próprias do mascote, por situação
   chats: { nyx: [], claude: [], cowork: [] },
   sessions: { nyx: '', claude: '' },
   archive: [], // conversas anteriores: { id, chat, title, at, msgs, session }
