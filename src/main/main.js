@@ -214,6 +214,7 @@ Você cuida do PC: vírus, espaço em disco, velocidade, e ajuda no que mais ele
 Estado do PC agora:
 ${snapshot()}
 O app executa estas ações (sempre pedindo confirmação ao usuário quando muda algo): ${ACTIONS}. Só ofereça uma quando o usuário perguntar sobre o PC ou pedir ajuda com ele. Em conversa sobre outro tema, responda só o que foi perguntado: não mencione disco, limpeza, ameaças nem nada do estado do PC. Para oferecer, escreva numa linha separada [[acao:ID]] (até 3). Nunca diga que fez algo que não fez.
+Para ganhar memória ou espaço, sugira primeiro o que dá para fazer no próprio Windows. Programas de terceiros: só ${require('../ui/tips.js').PROGRAMS.join(', ')}, sempre pelo site oficial; não recomende "otimizadores" de RAM.
 ${S().ai.persona ? 'Preferências do usuário sobre você: ' + S().ai.persona : ''}`;
 }
 const LANG_NAME = { pt: 'português do Brasil', en: 'inglês (English)', es: 'espanhol (español)', fr: 'francês (français)', de: 'alemão (Deutsch)', it: 'italiano' };
@@ -655,7 +656,7 @@ async function checkUpdates(manual) {
 
 // ---------- API para as telas (uma porta só, com lista do que existe) ----------
 const lastFiles = new Set(); // só caminhos que o próprio Nyx mostrou podem ir para a lixeira / ser abertos
-const OPEN_OK = /^(ms-settings:[a-z-]+|windowsdefender:\/\/[a-z]+|https:\/\/(claude\.ai|github\.com|code\.claude\.com|console\.anthropic\.com|platform\.openai\.com|aistudio\.google\.com|console\.groq\.com|openrouter\.ai|platform\.deepseek\.com|console\.mistral\.ai|console\.x\.ai|ollama\.com|build\.nvidia\.com|api\.together\.ai|fireworks\.ai|cloud\.cerebras\.ai|cloud\.sambanova\.ai|www\.perplexity\.ai|dashboard\.cohere\.com|huggingface\.co|platform\.moonshot\.ai|lmstudio\.ai)(\/[^\s]*)?)$/;
+const OPEN_OK = /^(ms-settings:[a-z-]+|windowsdefender:\/\/[a-z]+|https:\/\/(www\.7-zip\.org|www\.bleachbit\.org|www\.bcuninstaller\.com|claude\.ai|github\.com|code\.claude\.com|console\.anthropic\.com|platform\.openai\.com|aistudio\.google\.com|console\.groq\.com|openrouter\.ai|platform\.deepseek\.com|console\.mistral\.ai|console\.x\.ai|ollama\.com|build\.nvidia\.com|api\.together\.ai|fireworks\.ai|cloud\.cerebras\.ai|cloud\.sambanova\.ai|www\.perplexity\.ai|dashboard\.cohere\.com|huggingface\.co|platform\.moonshot\.ai|lmstudio\.ai)(\/[^\s]*)?)$/;
 const RUNNABLE = /\.(exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|lnk|url|hta|cpl|jar|reg|pif|appref-ms|application|gadget|inf|scf|sh|py|pyw)$/i;
 // anexos e arquivos criados que aparecem nas conversas (inclusive as guardadas) podem ser abertos de novo depois de reiniciar
 const chatFile = p => typeof p === 'string' && path.isAbsolute(p) && (lastFiles.has(p) || (() => {
@@ -827,6 +828,7 @@ function syncShadowTheme(oldKind) {
     if (String(t.accent).toLowerCase() === '#9b2f39') store.setSetting('theme.accent', '#4c8dff');
   }
 }
+const cleanupAllowed = () => { if (!S().perms.cleanup) throw new Error('Limpeza está desligada em Ajustes → Permissões.'); };
 const API = {
   boot: () => ({ settings: publicSettings(), live, chats: store.get().chats, connectors: store.get().connectors, skills: store.get().skills, history: store.get().history, platform: process.platform, user: os.userInfo().username, home: os.homedir() }),
   'island:off': () => { store.setSetting('island.enabled', false); afterSetting('island.enabled'); notify('Ilha desligada', 'Para ligar de novo: Ajustes → Ilha dinâmica, ou o ícone do Nyx perto do relógio.'); },
@@ -879,6 +881,12 @@ const API = {
   'perf:kill': (e, ids, name) => { if (!S().perms.killProcess) throw new Error('Encerrar programas está desligado em Permissões.'); return sys.killProcs(ids, name); },
   'perf:startup': (e, key, on) => { if (!S().perms.startupEdit) throw new Error('Mexer na inicialização está desligado em Permissões.'); return sys.setStartup(key, on); },
   'perf:plan': (e, id) => sys.setPlan(id),
+  'fix:install': (e, id) => require('./fixes').install(id),
+  'fix:restart': () => require('./fixes').restart().then(() => true),
+  'fix:restart-cancel': () => require('./fixes').cancelRestart().then(() => true),
+  'fix:storagesense': () => { cleanupAllowed(); return require('./fixes').storageSense(); },
+  'fix:onedrive': () => { cleanupAllowed(); return require('./fixes').oneDriveFree(); },
+  'fix:compress': (e, dir) => { cleanupAllowed(); return require('./fixes').compressFolder(dir); },
   'sec:report': async () => { live.sec = await sys.securityReport(); recompute(); return live.sec; },
   'sec:scan': (e, kind, folder) => startScan(kind, folder),
   'sec:cancel': () => sys.cancelScan(),

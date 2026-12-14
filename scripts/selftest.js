@@ -214,6 +214,21 @@ t('backup: só abre com a senha, e não traz permissões nem lixo', () => {
   n++; console.log('ok - cidade do clima pelo IP, conferida pelo fuso horário');
 })().catch(e => { console.error(e); process.exit(1); });
 
+t('dicas de memória e espaço: só ações conhecidas, endereços permitidos e pastas seguras', () => {
+  const tips = require('../src/ui/tips.js'), fixes = require('../src/main/fixes'), src = fs.readFileSync(path.join(__dirname, '../src/main/main.js'), 'utf8');
+  const ok = new RegExp(src.match(/const OPEN_OK = \/(.+)\/;\r?\n/)[1]), DO = ['close', 'startup', 'restart', 'junk', 'storagesense', 'compress', 'onedrive'];
+  for (const [, title, , act, url] of [...tips.RAM, ...tips.DISK]) {
+    if (act.startsWith('do:')) assert.ok(DO.includes(act.slice(3)), title);
+    else if (act.startsWith('install:')) { assert.ok(fixes.INSTALLABLE.has(act.slice(8)), title); assert.ok(ok.test(url), title + ' ' + url); }
+    else if (act) assert.ok(ok.test(act), title);
+  }
+  assert.throws(() => fixes.install('Evil.Package'));
+  assert.ok(!ok.test('https://github.com.evil.com/x') && !ok.test('https://evil.com/'));
+  const home = 'C:\\Users\\ana', env = { SystemRoot: 'C:\\Windows', ProgramFiles: 'C:\\Program Files', ProgramData: 'C:\\ProgramData', OneDrive: home + '\\OneDrive' };
+  for (const good of [home + '\\Videos', 'D:\\Jogos']) assert.ok(fixes.compressible(good, env, home), good);
+  for (const bad of ['C:\\', home, 'C:\\Users', 'C:\\Windows\\System32', 'C:\\Program Files\\X', home + '\\AppData\\Local', home + '\\OneDrive\\Fotos', home + '\\Videos\\..\\AppData', '\\\\servidor\\pasta', 'relativa', 'D:\\a*', null]) assert.ok(!fixes.compressible(bad, env, home), String(bad));
+});
+
 setTimeout(() => { // o salvamento é atrasado 300 ms: espera ele antes de apagar a pasta de teste
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${n} testes passaram.`);

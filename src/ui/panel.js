@@ -508,10 +508,83 @@ async function startScan(kind, folder) {
   try { await nyx.call('sec:scan', kind, folder); } catch (e) { if (!/cancel/i.test(e.message)) toast('Varredura', e.message); }
 }
 
+// como ganhar memória / liberar espaço (lista em tips.js): o Nyx faz o que dá para fazer, sempre confirmando antes
+function tipsCard(title, list, note) {
+  return h('div', { class: 'card s12' }, h('h3', {}, title), h('p', { class: 'muted', style: { marginTop: 0, fontSize: '12.5px' } }, note),
+    h('div', { class: 'list' }, ...list.map(([src, t, d, act, url]) => {
+      const b = act ? h('button', { class: 'btn sm' }, act.startsWith('do:') ? 'Fazer por mim' : act.startsWith('install:') ? 'Instalar' : 'Abrir ajuste') : h('span');
+      if (act) b.onclick = async () => { b.disabled = true; try { await runTip(act, t, url); } catch (e) { toast('Erro', e.message); } b.disabled = false; };
+      return h('div', { class: 'item' }, h('span', { class: 'pill' }, src), h('div', { style: { minWidth: 0 } }, h('div', { class: 't' }, t), h('div', { class: 'd' }, d)), b);
+    })));
+}
+// lista com caixas de marcar; devolve o que foi marcado (nada vem marcado: na dúvida, não mexe)
+async function pickList(title, note, items, ok) {
+  const sel = new Set();
+  const rows = items.map(it => {
+    const ck = h('button', { class: 'check', type: 'button', role: 'checkbox', 'aria-checked': 'false', 'aria-label': it.name, html: icon('check', 13) });
+    ck.onclick = () => { sel.has(it) ? sel.delete(it) : sel.add(it); ck.setAttribute('aria-checked', String(sel.has(it))); };
+    return h('div', { class: 'item' }, ck, h('div', { style: { minWidth: 0 } }, h('div', { class: 't ell', translate: 'no' }, it.name), h('div', { class: 'd ell', translate: 'no' }, it.detail)), h('span'));
+  });
+  const yes = await modal({ title, ic: 'check', wide: true, body: h('div', {}, h('p', { class: 'muted', style: { marginTop: 0 } }, note), h('div', { class: 'list', style: { maxHeight: '48vh', overflow: 'auto' } }, ...rows)),
+    buttons: [{ label: 'Cancelar', value: false, kind: 'ghost' }, { label: ok, value: true, kind: 'pri' }] });
+  return yes ? [...sel] : [];
+}
+async function runTip(act, title, url) {
+  if (act.startsWith('ms-settings:')) return nyx.call('open:url', act);
+  if (act.startsWith('install:')) {
+    if (!await confirmDo('Instalar este programa?', h('p', {}, title + '. ', 'O Nyx baixa pelo instalador oficial do Windows (winget) e instala. Ao continuar, você aceita a licença do programa.'), 'Instalar')) return;
+    toast(title, 'Instalando… pode levar alguns minutos.');
+    if (await nyx.call('fix:install', act.slice(8)) === 'sem-winget') return nyx.call('open:url', url);
+    return toast(title, 'Instalado. Procure por ele no menu Iniciar.');
+  }
+  if (act === 'do:junk') { if (ST.route !== 'space') go('space'); await scanJunk(); return $('#junkCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  if (act === 'do:close') {
+    if (!ST.live.perf) await loadPerf();
+    // peças que outros apps usam ficam fora da lista: quem não conhece fecharia sem saber o que quebra
+    const PARTS = /^(msedgewebview2|powershell|pwsh|cmd|applicationframehost|textinputhost|startmenuexperiencehost|searchhost|shellexperiencehost|widgets|widgetservice|windowsterminal|openconsole)$/i;
+    const heavy = (ST.live.perf?.groups || []).filter(g => !g.protected && !PARTS.test(g.name) && g.ws > 100e6).slice(0, 12).map(g => ({ name: g.name, detail: bytes(g.ws) + (g.title ? ' · ' + g.title : ''), g }));
+    if (!heavy.length) return toast('Memória', 'Não há programas pesados para fechar agora.');
+    const pick = await pickList('Fechar programas', 'Marque só o que você não está usando. O que não foi salvo nesses programas será perdido.', heavy, 'Fechar marcados');
+    for (const p of pick) await nyx.call('perf:kill', p.g.ids, p.g.name);
+    if (pick.length) { toast('Memória', 'Programas fechados.'); loadPerf(); }
+    return;
+  }
+  if (act === 'do:startup') {
+    if (!ST.live.perf) await loadPerf();
+    const on = (ST.live.perf?.start || []).filter(s => s.on && s.root === 'HKCU').map(s => ({ name: s.name, detail: s.cmd, s }));
+    if (!on.length) return toast('Inicialização', 'Não há nada seu para desligar.');
+    const pick = await pickList('Abrem com o Windows', 'Marque o que não precisa abrir sozinho. Na dúvida, deixe como está: antivírus e drivers devem continuar ligados.', on, 'Desligar marcados');
+    for (const p of pick) await nyx.call('perf:startup', p.s.key, false);
+    if (pick.length) { toast('Inicialização', 'Desligado. Vale a partir da próxima vez que o PC ligar.'); loadPerf(); }
+    return;
+  }
+  if (act === 'do:restart') {
+    if (!await confirmDo('Reiniciar o PC?', 'Salve o que estiver aberto. O PC reinicia em 1 minuto e você ainda pode cancelar.', 'Reiniciar', true)) return;
+    await nyx.call('fix:restart');
+    if (await modal({ title: 'Reiniciando em 1 minuto', ic: 'power', body: h('p', {}, 'Salve o que estiver aberto.'), dismiss: false, buttons: [{ label: 'Cancelar o reinício', value: 'no', kind: 'pri' }] }) === 'no') await nyx.call('fix:restart-cancel');
+    return;
+  }
+  if (act === 'do:storagesense') {
+    if (!await confirmDo('Ligar a limpeza automática?', 'Todo mês o Windows vai apagar arquivos temporários e o que estiver na Lixeira há mais de 30 dias. Dá para desligar em Ajustes do Windows → Armazenamento.', 'Ligar')) return;
+    await nyx.call('fix:storagesense'); return toast('Espaço', 'Limpeza automática ligada.');
+  }
+  if (act === 'do:onedrive') {
+    if (!await confirmDo('Deixar o OneDrive só na nuvem?', 'Os arquivos já enviados saem deste PC e são baixados quando você abrir. Sem internet, eles não abrem.', 'Liberar espaço')) return;
+    const got = await nyx.call('fix:onedrive'); return toast('Espaço', bytes(got) + ' liberados');
+  }
+  if (act === 'do:compress') {
+    const dir = await nyx.call('pick:folder', 'Escolha a pasta para comprimir'); if (!dir) return;
+    if (!await confirmDo('Comprimir esta pasta?', h('div', {}, h('p', { class: 'mono' }, dir), h('p', { class: 'muted' }, 'Os arquivos continuam abrindo normalmente. Pode demorar em pastas grandes.')), 'Comprimir')) return;
+    toast('Espaço', 'Comprimindo… você pode continuar usando o PC.');
+    const got = await nyx.call('fix:compress', dir); return toast('Espaço', bytes(got) + ' liberados');
+  }
+}
+
 // ============ ESPAÇO ============
 VIEWS.space = v => {
   const g = h('div', { class: 'grid stagger' });
-  g.append(h('div', { class: 'card s12', id: 'spDrives' }), h('div', { class: 'card s5 tilt', id: 'junkCard' }), h('div', { class: 'card s7', id: 'mapCard' }), h('div', { class: 'card s6 tilt', id: 'bigCard' }), h('div', { class: 'card s6 tilt', id: 'dupCard' }));
+  g.append(h('div', { class: 'card s12', id: 'spDrives' }), h('div', { class: 'card s5 tilt', id: 'junkCard' }), h('div', { class: 'card s7', id: 'mapCard' }), h('div', { class: 'card s6 tilt', id: 'bigCard' }), h('div', { class: 'card s6 tilt', id: 'dupCard' }),
+    tipsCard('Como liberar mais espaço', NyxTips.DISK, 'O Nyx faz por você. Antes de mudar ou instalar qualquer coisa, ele pergunta.'));
   v.append(g);
   paintSpDrives(); paintJunk(); paintMap(); paintBig(); paintDups(); syncMap(); syncJunk();
 };
@@ -689,7 +762,8 @@ function paintDups() {
 VIEWS.perf = v => {
   const g = h('div', { class: 'grid stagger' });
   g.append(h('div', { class: 'card s8 tilt' }, h('h3', {}, 'Ao vivo', h('span', { class: 'grow' }), h('span', { class: 'pill', id: 'hcpu' }, 'CPU –'), h('span', { class: 'pill', id: 'hram' }, 'RAM –')), h('canvas', { class: 'spark', id: 'spark', style: { height: '170px' } })),
-    h('div', { class: 'card s4 tilt', id: 'pInfo' }), h('div', { class: 'card s6 tilt', id: 'pStart' }), h('div', { class: 'card s6 tilt', id: 'pPlan' }), h('div', { class: 'card s12', id: 'pProcs' }));
+    h('div', { class: 'card s4 tilt', id: 'pInfo' }), h('div', { class: 'card s6 tilt', id: 'pStart' }), h('div', { class: 'card s6 tilt', id: 'pPlan' }), h('div', { class: 'card s12', id: 'pProcs' }),
+    tipsCard('Como ter mais memória (RAM) livre', NyxTips.RAM, 'Programas que prometem “turbinar a RAM” quase nunca ajudam: o que resolve é rodar menos coisas ou instalar mais memória.'));
   v.append(g); sparkLoop();
   const p = ST.live.perf;
   paintPerf();
