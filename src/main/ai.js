@@ -1,6 +1,11 @@
 // Cérebros que o Nyx aceita. "claude-code" usa a sua conta do Claude Code (sem chave); os outros usam a chave que você colar.
 // Anthropic vai pelo SDK oficial; os demais falam o formato "chat completions" (compatível com OpenAI). Só estes endereços.
 const store = require('./store');
+const { net } = require('electron');
+async function fetch(url, opts) {
+  try { return await net.fetch(url, opts); }
+  catch (e) { if (opts?.signal?.aborted) throw e; await new Promise(r => setTimeout(r, 800)); return net.fetch(url, opts); }
+}
 const sdk = require('@anthropic-ai/sdk');
 const Anthropic = sdk.Anthropic || sdk.default || sdk;
 
@@ -41,7 +46,7 @@ async function listModels(provider) {
   if (needsKey(p) && !key) throw new Error('Cole a chave de ' + p.name + ' primeiro.');
   if (p.models) return p.models; // sem lista pública de modelos
   if (provider === 'anthropic') {
-    const page = await new Anthropic({ apiKey: key }).models.list({ limit: 100 });
+    const page = await new Anthropic({ apiKey: key, fetch }).models.list({ limit: 100 });
     return page.data.map(m => m.id);
   }
   const r = await fetch(baseOf(p) + '/models', { headers: key ? { Authorization: 'Bearer ' + key } : {} });
@@ -88,7 +93,7 @@ async function chat({ provider, system, messages, onDelta, signal }) {
   const effort = store.get().settings.ai.effort;
 
   if (provider === 'anthropic') {
-    const client = new Anthropic({ apiKey: key });
+    const client = new Anthropic({ apiKey: key, fetch });
     const gen5 = /^claude-(opus|sonnet|haiku|fable|mythos)-5/.test(model);
     const fallback = /^claude-(opus-5-5|sonnet-5-5|fable-5|opus-5$)/.test(model);
     const body = { model, max_tokens: 16000, system, messages };

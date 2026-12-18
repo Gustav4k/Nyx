@@ -871,7 +871,7 @@ function paintCcInfo() {
 }
 
 // ============ AJUSTES ============
-const SECTIONS = [['help', 'Como usar', 'help'], ['look', 'Aparência', 'eye'], ['island', 'Ilha dinâmica', 'spark'], ['mascot', 'Mascote', 'ghost'], ['ai', 'Inteligência', 'chat'], ['claude', 'Claude Code', 'terminal'], ['perms', 'Permissões', 'shield'], ['logins', 'Senhas e logins', 'lock'], ['voice', 'Voz', 'mic'], ['keys', 'Atalhos', 'keyboard'], ['weather', 'Clima', 'cloud'], ['system', 'Sistema', 'cpu'], ['updates', 'Atualizações', 'download'], ['data', 'Dados e privacidade', 'eyeoff']];
+const SECTIONS = [['help', 'Como usar', 'help'], ['look', 'Aparência', 'eye'], ['island', 'Ilha dinâmica', 'spark'], ['mascot', 'Mascote', 'ghost'], ['ai', 'Inteligência', 'chat'], ['claude', 'Claude Code', 'terminal'], ['perms', 'Permissões', 'shield'], ['logins', 'Senhas e logins', 'lock'], ['voice', 'Voz', 'mic'], ['keys', 'Atalhos', 'keyboard'], ['weather', 'Clima', 'cloud'], ['system', 'Sistema', 'cpu'], ['updates', 'Atualizações', 'download'], ['errors', 'Erros', 'alert'], ['data', 'Dados e privacidade', 'eyeoff']];
 VIEWS.settings = v => {
   const sub = SECTIONS.some(s => s[0] === ST.sub) ? ST.sub : 'look';
   const nav = h('div', { class: 'snav' }, ...SECTIONS.map(([id, l, ic]) => h('button', { class: id === sub ? 'on' : '', onclick: () => go('settings:' + id), html: (id === 'weather' && ST.live.weather?.current ? wxIcon(ST.live.weather.current.weather_code, !!ST.live.weather.current.is_day, 18) : icon(ic, 16)) + esc(l) + (id === 'updates' && ST.live.update ? ' <span class="pill ok" style="margin-left:auto">nova</span>' : '') })));
@@ -1085,7 +1085,47 @@ function personaCard() {
   });
   return opt('Falas próprias', 'Escreva o que o mascote diz em cada situação, uma fala por linha (até 30 por caixa). Onde ficar em branco, valem as falas da personalidade.', h('details', { style: { width: '100%' } }, h('summary', { class: 'btn', style: { width: 'fit-content' } }, 'Editar falas'), box), true);
 }
+// Ajustes → Erros: cada falha explicada, com o conserto ao lado
+function errorFixes(kind, repaint) {
+  const b = (label, fn) => h('button', { class: 'btn sm', onclick: async e => { const el = e.currentTarget; el.disabled = true; try { await fn(); } catch (err) { toast('Erro', err.message); } el.disabled = false; } }, label);
+  const out = [];
+  if (kind.fix === 'ai') out.push(b('Abrir Inteligência', () => go('settings:ai')));
+  if (kind.fix === 'perms') out.push(b('Abrir permissões', () => go('settings:perms')));
+  if (kind.fix === 'login') out.push(b('Entrar no Claude', () => nyx.call('errors:login')));
+  if (kind.fix === 'install-cc') out.push(b('Como instalar', () => nyx.call('open:url', 'https://code.claude.com/docs/en/setup')));
+  if (kind.fix === 'newchat') out.push(b('Nova conversa', async () => { await nyx.call('chat:clear', 'nyx'); toast('Conversa', 'Comecei uma conversa nova.'); }));
+  if (['ai', 'diagnose'].includes(kind.fix) && S.ai.provider !== 'claude-code') out.push(b('Usar o Claude Code', async () => { if (await confirmDo('Trocar a IA?', 'Suas próximas conversas passam a ser respondidas pelo Claude Code, na sua conta.', 'Trocar')) { await set('ai.provider', 'claude-code'); repaint(); } }));
+  return out;
+}
 const SET_VIEWS = {
+  errors(b) {
+    const report = h('div', { class: 'list' }), log = h('div', { class: 'list' });
+    const paint = async () => {
+      const list = await nyx.call('errors:list');
+      log.replaceChildren(...(list.length ? list.map(e => {
+        const k = NyxErrors.explain(e.detail);
+        return h('div', { class: 'item', style: { gridTemplateColumns: 'minmax(0,1fr)', gap: '6px' } },
+          h('div', { class: 'row wrap' }, h('span', { class: 'pill' }, e.where), h('b', {}, k.title), h('span', { class: 'sp' }), h('span', { class: 'muted', translate: 'no', style: { fontSize: '12px' } }, new Date(e.at).toLocaleString(LOC()) + (e.n > 1 ? ' · ×' + e.n : ''))),
+          h('div', { class: 'd' }, k.what),
+          h('div', { class: 'mono muted', translate: 'no', style: { fontSize: '11.5px', overflowWrap: 'anywhere' } }, e.detail),
+          h('div', { class: 'row wrap' }, ...errorFixes(k, paint)));
+      }) : [h('div', { class: 'empty' }, 'Nenhum erro por aqui. 👌')]));
+    };
+    const test = h('button', { class: 'btn pri' }, 'Testar agora');
+    test.onclick = async () => {
+      test.disabled = true; report.replaceChildren(h('div', { class: 'shimmer' }));
+      try {
+        report.replaceChildren(...(await nyx.call('errors:diagnose')).map(r => {
+          const k = r.ok ? null : NyxErrors.explain(r.detail);
+          return h('div', { class: 'item' }, h('span', { class: 'pill ' + (r.ok ? 'ok' : '') }, r.ok ? '✓' : '✕'), h('div', { style: { minWidth: 0 } }, h('div', { class: 't' }, r.title), h('div', { class: 'd' }, r.ok ? r.detail : k.what), r.ok ? null : h('div', { class: 'mono muted', translate: 'no', style: { fontSize: '11.5px', overflowWrap: 'anywhere' } }, r.detail)), h('div', { class: 'row wrap' }, ...(r.ok ? [] : errorFixes(k, paint))));
+        }));
+      } catch (e) { report.replaceChildren(h('div', { class: 'empty' }, e.message)); }
+      test.disabled = false;
+    };
+    b.append(opt('Ver o que está errado', 'Testa a internet e a IA escolhida e mostra o que falhou.', test), report,
+      opt('Erros recentes', 'Os últimos erros das conversas e das outras telas, do mais novo ao mais antigo.', h('button', { class: 'btn ghost', onclick: async () => { await nyx.call('errors:clear'); paint(); } }, 'Limpar lista')), log);
+    paint(); const off = nyx.on('errors', () => { if (log.isConnected) paint(); else off(); });
+  },
   look(b) {
     const langSeg = seg('lang', LANG_OPTS);
     langSeg.setAttribute('translate', 'no'); // nomes das línguas sempre na própria língua

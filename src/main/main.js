@@ -1,5 +1,5 @@
 // Nyx — processo principal: janelas (painel, ilha dinâmica, mascote), bandeja, atalhos, IA/Claude Code e cuidado do PC.
-const { app, powerMonitor, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, globalShortcut, shell, Notification, dialog, session, clipboard, desktopCapturer } = require('electron');
+const { app, powerMonitor, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, globalShortcut, shell, Notification, dialog, session, clipboard, desktopCapturer, net: net2 } = require('electron'); // net2: "net" já é o módulo de soquetes do Node
 const path = require('path'), fs = require('fs'), os = require('os'), net = require('net');
 const store = require('./store'), sys = require('./system'), ai = require('./ai'), cc = require('./claude');
 const quick = require('./quick'), NyxJokes = require('../ui/jokes.js');
@@ -174,7 +174,7 @@ function afterSetting(key) {
 const publicSettings = () => ({ ...S(), secrets: store.maskedSecrets(), version: app.getVersion(), encrypted: store.canEncrypt(), providers: Object.fromEntries(Object.entries(ai.PROVIDERS).map(([k, v]) => [k, { name: v.name, key: v.key }])) });
 
 // ---------- dados ao vivo ----------
-async function refreshWeather() { try { live.weather = await weather.forecast(); send('weather', live.weather); } catch (e) { console.warn('clima', e.message); } }
+async function refreshWeather() { try { live.weather = await weather.forecast(); send('weather', live.weather); } catch (e) { console.warn('clima', e.message); logError('Clima', e.message); } }
 async function refreshDrives() { try { live.drives = await sys.drives(); send('drives', live.drives); } catch {} }
 function recompute() {
   live.tips = sys.insights({ st: live.stats, drv: live.drives, perf: live.perf, sec: live.sec, junk: live.junk });
@@ -468,6 +468,7 @@ async function chatSend({ chat, text, via, files }, screenPng) { // screenPng: s
           if (!reply.text.trim() || ev.error) reply.text = ev.text || reply.text;
           const made = task ? newFiles(since, written, /\b(scripts?|codigo|code|programa|python|javascript)\b/.test(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) : written.map(fileInfo).filter(Boolean).slice(0, 12);
           made.forEach(f => lastFiles.add(f.path));
+          if (ev.error) { logError('Claude Code', reply.text); reply.text += '\n\n[[acao:errors]]'; }
           done({ cost: ev.cost, error: ev.error, denials: ev.denials, ...(made.length && { files: made }) });
           if (task && !panel?.isFocused()) notify('Nyx terminou a tarefa', reply.text.slice(0, 120), 'chat');
           if (!panel?.isFocused() && chat === 'claude') notify('Claude Code terminou', reply.text.slice(0, 120), 'chat');
@@ -537,7 +538,7 @@ async function chatSend({ chat, text, via, files }, screenPng) { // screenPng: s
 
   const ctrl = new AbortController();
   running[chat] = { stop: () => ctrl.abort() };
-  const hist = store.get().chats.nyx.slice(-24).map(m => ({ role: m.role, content: m.text })).filter(m => m.content);
+  const hist = store.get().chats.nyx.filter(m => !m.error).slice(-24).map(m => ({ role: m.role, content: m.text })).filter(m => m.content);
   if (turbo) reply.model = ai.PROVIDERS[tb].name;
   if (screenPng && hist.length) { // a imagem vai junto da última mensagem, no formato de cada serviço
     const b64 = screenPng.toString('base64');
@@ -547,8 +548,45 @@ async function chatSend({ chat, text, via, files }, screenPng) { // screenPng: s
   }
   ai.chat({ provider: turbo ? tb : S().ai.provider, system: nyxSystem() + (screenPng ? SCREEN_RULES : ''), messages: hist, signal: ctrl.signal, onDelta: t => { reply.text += t; send('chat', { chat, type: 'delta', id, text: t, via }); } })
     .then(full => done({ text: full || reply.text }))
-    .catch(e => done({ text: ctrl.signal.aborted ? reply.text + ' _(parado)_' : 'Erro: ' + e.message, error: !ctrl.signal.aborted }));
+    .catch(e => {
+      if (ctrl.signal.aborted) return done({ text: reply.text + ' _(parado)_' });
+      const detail = e.cause?.code ? e.message + ' (' + e.cause.code + ')' : e.message;
+      logError('Conversa', (ai.PROVIDERS[turbo ? tb : S().ai.provider]?.name || 'IA') + ': ' + detail);
+      // as respostas instantâneas são um atalho: se falharem, o cérebro escolhido (Claude Code) responde
+      if (turbo && !reply.text && !screenPng && S().perms.claudeCode) { delete reply.model; return runCC(); }
+      const k = problems.explain(detail);
+      done({ text: (reply.text ? reply.text + '\n\n' : '') + '**' + L(k.title) + '.** ' + L(k.what) + '\n\n[[acao:errors]]', error: true });
+    });
   return { id };
+}
+
+// ---------- erros ----------
+const problems = require('../ui/errors.js');
+const WHERE = { chat: 'Conversa', weather: 'Clima', update: 'Atualização', tts: 'Voz', voice: 'Voz', mascot: 'Mascote', backup: 'Backup', fix: 'Ajustes automáticos', disk: 'Espaço', junk: 'Espaço', file: 'Espaço', perf: 'Desempenho', sec: 'Segurança', ai: 'Inteligência', logins: 'Senhas', skills: 'Claude Code' };
+function logError(where, message) {
+  const d = store.get(), detail = problems.redact(message), last = d.errors[0];
+  if (!detail || /^(Cancelado|Espere a resposta)/.test(detail)) return;
+  if (last && last.where === where && last.detail === detail) { last.at = Date.now(); last.n++; }
+  else { d.errors.unshift({ at: Date.now(), where, detail, n: 1 }); d.errors.length = Math.min(d.errors.length, 50); }
+  store.save(); send('errors', d.errors);
+}
+// "o que está errado agora": internet, a IA escolhida e a das respostas instantâneas
+async function diagnose() {
+  const out = [], check = async (title, fn) => { try { out.push({ ok: true, title, detail: (await fn()) || 'Funcionando' }); } catch (e) { out.push({ ok: false, title, detail: problems.redact(e.message) }); } };
+  await check('Internet', async () => { await net2.fetch('https://api.github.com/zen', { signal: AbortSignal.timeout(8000) }); });
+  const brains = [...new Set([S().ai.provider, S().ai.turbo].filter(Boolean))];
+  for (const id of brains) await check(ai.PROVIDERS[id].name, async () => {
+    if (id !== 'claude-code') { await ai.listModels(id); return; }
+    if (!S().perms.claudeCode) throw new Error('O uso do Claude Code está desligado em Ajustes → Permissões.');
+    if (!cc.findClaude()) throw new Error('Não achei o Claude Code neste PC.');
+    const w = await checkCcProxy(); if (w) throw new Error(w);
+  });
+  return out;
+}
+function claudeLogin() { // abre um terminal com o login oficial do Claude Code
+  const exe = cc.findClaude(); if (!exe) throw new Error('Não achei o Claude Code neste PC.');
+  require('child_process').spawn(exe.cmd, [...exe.pre, 'auth', 'login'], { detached: true, stdio: 'ignore', env: cc.cleanEnv() }).unref();
+  return true;
 }
 
 // O settings.json do Claude Code pode apontar para um servidor local (proxy). Se ele não responder, avisa em vez de ficar preso.
@@ -605,6 +643,7 @@ function doAction(a) {
     case 'security': showPanel('security'); return null;
     case 'panel': showPanel(); return null;
     case 'update': showPanel('settings:updates'); return null;
+    case 'errors': showPanel('settings:errors'); return null;
     case 'connectors': showPanel('connectors'); return null;
     case 'music_toggle': senses?.cmd('toggle'); return null;
     case 'music_next': senses?.cmd('next'); return null;
@@ -848,7 +887,11 @@ const API = {
     if (pairs.some(([k]) => k === 'mascot.kind')) { syncShadowTheme(oldKind); tops.set('theme', 'theme.base'); }
     for (const k of tops.values()) afterSetting(k); return true;
   },
-  'secret:set': (e, name, value) => { store.setSecret(name, value); send('settings', publicSettings()); return true; },
+  'secret:set': (e, name, value) => {
+    store.setSecret(name, value); send('settings', publicSettings());
+    if (problems.oddKey(name, value)) notify('Confira a chave', 'Ela não começa como as chaves desse serviço. Veja se copiou a certa, inteira.', 'settings:ai');
+    return true;
+  },
   'ai:models': (e, provider) => ai.listModels(provider),
   'weather:search': (e, q) => weather.searchCity(q),
   'weather:refresh': () => refreshWeather().then(() => live.weather),
@@ -881,6 +924,10 @@ const API = {
   'perf:kill': (e, ids, name) => { if (!S().perms.killProcess) throw new Error('Encerrar programas está desligado em Permissões.'); return sys.killProcs(ids, name); },
   'perf:startup': (e, key, on) => { if (!S().perms.startupEdit) throw new Error('Mexer na inicialização está desligado em Permissões.'); return sys.setStartup(key, on); },
   'perf:plan': (e, id) => sys.setPlan(id),
+  'errors:list': () => store.get().errors,
+  'errors:clear': () => { store.get().errors = []; store.save(); return []; },
+  'errors:diagnose': () => diagnose(),
+  'errors:login': () => claudeLogin(),
   'fix:install': (e, id) => require('./fixes').install(id),
   'fix:restart': () => require('./fixes').restart().then(() => true),
   'fix:restart-cancel': () => require('./fixes').cancelRestart().then(() => true),
@@ -1060,7 +1107,8 @@ const trusted = e => trustedUrl(e.senderFrame?.url || '', UI);
 ipcMain.handle('nyx', async (e, ch, ...args) => {
   if (!trusted(e)) throw new Error('origem não permitida');
   const fn = API[ch]; if (!fn) throw new Error('canal desconhecido: ' + ch);
-  return fn(e, ...args);
+  try { return await fn(e, ...args); }
+  catch (err) { const g = String(ch).split(':')[0]; if (g !== 'errors') logError(WHERE[g] || 'Nyx', err.message); throw err; }
 });
 
 // ---------- partida ----------

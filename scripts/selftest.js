@@ -229,6 +229,17 @@ t('dicas de memória e espaço: só ações conhecidas, endereços permitidos e 
   for (const bad of ['C:\\', home, 'C:\\Users', 'C:\\Windows\\System32', 'C:\\Program Files\\X', home + '\\AppData\\Local', home + '\\OneDrive\\Fotos', home + '\\Videos\\..\\AppData', '\\\\servidor\\pasta', 'relativa', 'D:\\a*', null]) assert.ok(!fixes.compressible(bad, env, home), String(bad));
 });
 
+t('erros: cada um vira explicação com conserto, e chave não fica guardada', () => {
+  const { explain, redact, KINDS } = require('../src/ui/errors.js');
+  for (const [msg, id] of [['fetch failed', 'net'], ['net::ERR_CONNECTION_REFUSED', 'local'], ['fetch failed (ECONNREFUSED)', 'local'], ['net::ERR_CERT_AUTHORITY_INVALID', 'cert'], ['Groq respondeu 401: nope', 'key'], ['OpenAI respondeu 429: rate limit', 'quota'], ['Groq respondeu 503', 'server'], ['model xyz does not exist', 'model'], ['Invalid API key · Please run /login', 'login'], ['Não achei o Claude Code neste PC.', 'nocc'], ['Limpeza está desligada em Ajustes → Permissões.', 'perm'], ['coisa estranha', 'other']]) assert.strictEqual(explain(msg).id, id, msg);
+  for (const k of KINDS) assert.ok(k.title && k.what && k.fix, k.id);
+  const { oddKey } = require('../src/ui/errors.js');
+  assert.strictEqual(explain('NVIDIA NIM respondeu 401: {"detail":"Invalid JWT serialization: Missing dot delimiter(s)"}').id, 'keyformat');
+  assert.ok(oddKey('nvidia', 'abc123') && !oddKey('nvidia', ' nvapi-abc') && !oddKey('gemini', 'x') && !oddKey('__proto__', 'x'));
+  const r = redact('401 Bearer abcdefgh12345 key=sk-proj-ABCDEF123456 AIzaSyABCDEFGHIJKL https://ana:senha@x.com');
+  assert.ok(!/abcdefgh12345|ABCDEF123456|AIzaSyABCD|senha@/.test(r), r);
+});
+
 setTimeout(() => { // o salvamento é atrasado 300 ms: espera ele antes de apagar a pasta de teste
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${n} testes passaram.`);

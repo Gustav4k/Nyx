@@ -1,5 +1,7 @@
 // Clima pela Open-Meteo (grátis, sem chave). A cidade vem dos ajustes (o IP do seu provedor aponta para outro país).
 const store = require('./store');
+const { net } = require('electron'); // rede do Windows: respeita proxy e certificados
+const fetch = (u, o) => net.fetch(u, o);
 
 async function forecast() {
   const w = store.get().settings.weather;

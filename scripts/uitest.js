@@ -2,7 +2,9 @@
 // confere o recorte (cores e IA) e procura texto cortado ou sobreposto em todas as telas, nos 6 idiomas.
 'use strict';
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
-const ROOT = path.join(__dirname, '..'), PORT = 9517, profile = fs.mkdtempSync(path.join(os.tmpdir(), 'nyx-ui-'));
+// idiomas pelos argumentos (padrão: os 6); NYX_UIPORT permite rodar duas metades ao mesmo tempo
+const LANGS = process.argv.length > 2 ? process.argv.slice(2) : ['pt', 'en', 'es', 'fr', 'de', 'it'];
+const ROOT = path.join(__dirname, '..'), PORT = +process.env.NYX_UIPORT || 9517, profile = fs.mkdtempSync(path.join(os.tmpdir(), 'nyx-ui-'));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function evaluate(expression) { // roda na tela do painel e devolve o valor
@@ -73,7 +75,8 @@ const SWEEP = `(async () => {
       assert.ok(r.ai, 'a IA não rodou'); assert.ok(r.head > 200 && r.corner < 20, JSON.stringify(r));
     });
     await evaluate(`(async () => { ${DRAW} const u = c.toDataURL('image/png'); const s = await nyx.call('mascot:save', { name: 'Teste', orig: u, cut: u, mode: 'cut' }); await nyx.call('settings:many', [['mascot.kind', 'picture'], ['mascot.image', s.id]]); })(); 1`);
-    for (const lang of ['pt', 'en', 'es', 'fr', 'de', 'it']) {
+    await evaluate("Promise.allSettled([nyx.call('ai:models', 'groq'), nyx.call('open:url', 'x'), nyx.call('mascot:data', 'nada')]).then(() => 1)");
+    for (const lang of LANGS) {
       await evaluate(`nyx.call('settings:set', 'lang', '${lang}').then(() => 1)`).catch(() => {}); await sleep(3500);
       await t(`telas em ${lang}: nada cortado nem sobreposto`, async () => {
         const r = JSON.parse(await evaluate(SWEEP));

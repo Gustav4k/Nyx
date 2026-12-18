@@ -117,7 +117,7 @@ function md(src) {
     return s.replace(/\n{2,}/g, '<br><br>').replace(/\n/g, '<br>');
   }).join('');
 }
-const ACTION_LABEL = { scan_quick: 'Varredura rápida', scan_full: 'Varredura completa', space: 'Ver espaço', clean: 'Limpar lixo', perf: 'Ver desempenho', security: 'Ver segurança', panel: 'Abrir painel', update: 'Atualizações', music_toggle: 'Tocar/pausar', music_next: 'Próxima música', connectors: 'Conectores' };
+const ACTION_LABEL = { scan_quick: 'Varredura rápida', scan_full: 'Varredura completa', space: 'Ver espaço', clean: 'Limpar lixo', perf: 'Ver desempenho', security: 'Ver segurança', panel: 'Abrir painel', update: 'Atualizações', music_toggle: 'Tocar/pausar', music_next: 'Próxima música', connectors: 'Conectores', errors: 'Ver e consertar' };
 
 // ---------- clima ----------
 const WMO = c => { const r = WMO0(c); return [r[0], window.NyxI18n ? NyxI18n.tr(r[1], SET?.lang) : r[1]]; };
@@ -163,6 +163,7 @@ const IC = {
   clip: '<path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.6 1.6 0 0 1-2.3-2.3L15 7.3"/>', file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
   chat: '<path d="M4 5h16v11H8l-4 4z"/>',
+  alert: '<path d="M10.3 4.2 2.6 18a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z"/><path d="M12 9v5M12 17.4v.1"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   disk: '<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>',
   bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',

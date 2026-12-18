@@ -23,6 +23,7 @@ const DEFAULTS = {
   },
   secrets: {},
   geoPending: false, // instalação nova: falta descobrir a cidade do clima
+  errors: [], // últimos erros, para Ajustes → Erros
   personaLines: {}, // falas próprias do mascote, por situação
   chats: { nyx: [], claude: [], cowork: [] },
   sessions: { nyx: '', claude: '' },

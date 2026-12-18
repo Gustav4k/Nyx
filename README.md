@@ -15,6 +15,7 @@ Agente pessoal para Windows: ilha dinâmica no topo da tela, mascote 3D, chat co
 - **Libera RAM e espaço por você**: fecha o que você marcar, desliga a inicialização, comprime pastas, liga a limpeza do Windows e instala ferramentas conhecidas pelo winget, sempre perguntando antes.
 - **Explica um pedaço da tela** quando você pede (Alt+Shift+E; vem desligado): você escolhe a área e pode fazer uma pergunta.
 - **Backup com senha** dos ajustes, chaves, conversas, logins, falas e imagens do mascote.
+- **Aba Erros** em Ajustes: explica cada falha em linguagem simples, testa a internet e a IA escolhida e oferece o conserto.
 - **Avisa de atualizações** publicadas aqui no GitHub.
 
 Nada é apagado ou mudado sem você confirmar. Chaves de API e conversas ficam cifradas no seu usuário do Windows.
