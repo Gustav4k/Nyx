@@ -295,7 +295,21 @@ VIEWS.chat = v => {
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; };
   ta.addEventListener('input', grow);
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendB.click(); } });
-  sendB.onclick = () => { if (ST.stream[tab]) return nyx.call('chat:stop', tab); const t = ta.value.trim(), f = ST.attach; if (t || f.length) { ta.value = ''; grow(); ST.attach = []; paintChips(); sendChat(t, f); } };
+  let editing = 0; // "at" da mensagem sendo editada
+  const editBar = h('div', { class: 'edit-bar', hidden: true }, h('span', {}, 'Editando: ao enviar, esta mensagem e o que veio depois serão substituídos.'), h('button', { class: 'btn sm ghost', onclick: () => stopEdit(true) }, 'Cancelar edição'));
+  comp.prepend(editBar);
+  const stopEdit = clear => { editing = 0; editBar.hidden = true; if (clear) { ta.value = ''; ST.attach = []; paintChips(); grow(); } };
+  ST.edit = m => {
+    if (ST.stream[tab]) return toast('Conversa', 'Espere a resposta terminar (ou toque em parar).');
+    editing = m.at; editBar.hidden = false; ta.value = m.text; ST.attach = (m.files || []).map(f => f.path); paintChips(); grow(); ta.focus();
+  };
+  ta.addEventListener('keydown', e => { if (e.key === 'Escape' && editing) stopEdit(true); });
+  sendB.onclick = async () => {
+    if (ST.stream[tab]) return nyx.call('chat:stop', tab);
+    const t = ta.value.trim(), f = ST.attach, at = editing; if (!t && !f.length) return;
+    stopEdit(); ta.value = ''; grow(); ST.attach = []; paintChips();
+    if (!await sendChat(t, f, at) && at) { ST.edit({ at, text: t, files: f.map(path => ({ path })) }); } // não enviou: o texto volta
+  };
   const chatEl = v.lastChild; // arrastar arquivos para a conversa também anexa
   chatEl.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); chatEl.classList.add('drop'); } });
   chatEl.addEventListener('dragleave', e => { if (!chatEl.contains(e.relatedTarget)) chatEl.classList.remove('drop'); });
@@ -326,8 +340,11 @@ function renderMsgs() {
   const s = ST.stream[tab]; if (s) el.append(s.el);
   el.scrollTop = el.scrollHeight;
 }
+const msgBtn = (ic, label, title, fn) => h('button', { class: 'hear', title, 'aria-label': title, html: icon(ic, 12) + label, onclick: fn });
+const copyBtn = text => msgBtn('copy', 'copiar', 'Copiar mensagem', () => nyx.call('clip:write', text).then(() => toast('Copiado')).catch(e => toast('Erro', e.message)));
 function msgEl(m, tab) {
-  if (m.role === 'user') return h('div', { class: 'msg user' }, h('div', { style: { minWidth: 0, display: 'grid', justifyItems: 'end', gap: '6px' } }, h('div', { class: 'bub', translate: 'no' }, m.text), fileCards(m.files)));
+  if (m.role === 'user') return h('div', { class: 'msg user' }, h('div', { style: { minWidth: 0, display: 'grid', justifyItems: 'end', gap: '6px' } }, h('div', { class: 'bub', translate: 'no' }, m.text), fileCards(m.files),
+    h('div', { class: 'meta' }, copyBtn(m.text), msgBtn('edit', 'editar', 'Editar mensagem', () => ST.edit?.(m)))));
   const bub = h('div', { class: 'bub' + (m.error ? ' err' : ''), translate: 'no' });
   bub.append(h('div', { html: md(m.text) }));
   if (m.files?.length) bub.append(fileCards(m.files));
@@ -338,7 +355,7 @@ function msgEl(m, tab) {
   if (m.at) meta.push(new Date(m.at).toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit' }));
   const hear = h('button', { class: 'hear', title: 'Ouvir', 'aria-label': 'Ouvir a resposta', html: icon('play', 12) + 'ouvir' });
   hear.onclick = () => { hear.classList.add('on'); NyxVoice.speak(m.text, true, { onEnd: () => hear.classList.remove('on') }).catch(e => { hear.classList.remove('on'); toast('Voz', e.message); }); };
-  return h('div', { class: 'msg' + (tab === 'claude' ? ' cc' : '') }, h('div', { class: 'av', html: icon(tab === 'claude' ? 'terminal' : 'ghost', 18) }), h('div', { style: { minWidth: 0 } }, bub, h('div', { class: 'meta' }, ...meta.map(x => h('span', {}, x)), m.text && !m.error ? hear : null)));
+  return h('div', { class: 'msg' + (tab === 'claude' ? ' cc' : '') }, h('div', { class: 'av', html: icon(tab === 'claude' ? 'terminal' : 'ghost', 18) }), h('div', { style: { minWidth: 0 } }, bub, h('div', { class: 'meta' }, ...meta.map(x => h('span', {}, x)), m.text ? copyBtn(m.text.replace(/\s*\[\[acao:[a-z_]+\]\]/g, '')) : null, m.text && !m.error ? hear : null)));
 }
 // arquivos anexados ou criados: miniatura do Windows (imagem, PDF, vídeo, PPTX…), abrir e mostrar na pasta
 function fileCards(files) {
@@ -396,14 +413,14 @@ async function showHistory() {
   await p; histBox = null;
 }
 function paintSend() { const b = $('#csend'); if (!b) return; const busy = !!ST.stream[ST.chatTab]; b.innerHTML = icon(busy ? 'stop' : 'send', 18); b.title = busy ? 'Parar' : 'Enviar'; }
-async function sendChat(text, files) {
+async function sendChat(text, files, replace) {
   const tab = ST.chatTab;
-  try { await nyx.call('chat:send', { chat: tab, text, via: 'panel', files }); }
-  catch (e) { toast('Não enviei', e.message); }
+  try { await nyx.call('chat:send', { chat: tab, text, via: 'panel', files, replace }); return true; }
+  catch (e) { toast('Não enviei', e.message); return false; }
 }
 function onChat(ev) {
   const list = ST.chats[ev.chat];
-  if (ev.type === 'user') { list.push({ role: 'user', text: ev.text, at: Date.now(), files: ev.files?.length ? ev.files : undefined }); if (ST.route === 'chat' && ST.chatTab === ev.chat) { if (list.length === 1) renderMsgs(); else { $('#msgs').append(msgEl(list.at(-1), ev.chat)); $('#msgs').scrollTop = 1e9; } } }
+  if (ev.type === 'user') { list.push({ role: 'user', text: ev.text, at: ev.at || Date.now(), files: ev.files?.length ? ev.files : undefined }); if (ST.route === 'chat' && ST.chatTab === ev.chat) { if (list.length === 1) renderMsgs(); else { $('#msgs').append(msgEl(list.at(-1), ev.chat)); $('#msgs').scrollTop = 1e9; } } }
   else if (ev.type === 'start') {
     // em vez dos comandos, uma frase que muda conforme o que a IA está fazendo ("Pensando…", "Gerando o PDF…")
     const label = h('span', {}, 'Pensando…'), body = h('div'), tools = h('div', { class: 'stat', role: 'status' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), label);

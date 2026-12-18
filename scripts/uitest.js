@@ -76,6 +76,18 @@ const SWEEP = `(async () => {
     });
     await evaluate(`(async () => { ${DRAW} const u = c.toDataURL('image/png'); const s = await nyx.call('mascot:save', { name: 'Teste', orig: u, cut: u, mode: 'cut' }); await nyx.call('settings:many', [['mascot.kind', 'picture'], ['mascot.image', s.id]]); })(); 1`);
     await evaluate("Promise.allSettled([nyx.call('ai:models', 'groq'), nyx.call('open:url', 'x'), nyx.call('mascot:data', 'nada')]).then(() => 1)");
+    await sleep(3500); // a troca de mascote acima recarrega o painel
+    await t('conversa: editar substitui a mensagem e a resposta', async () => {
+      const r = JSON.parse(await evaluate(`(async () => {
+        const w = ms => new Promise(r => setTimeout(r, ms));
+        go('chat'); await w(600); await nyx.call('chat:send', { chat: 'nyx', text: '= 2+2', via: 'panel' }); await w(600);
+        [...document.querySelectorAll('.msg.user .meta button')][1].click();
+        const ta = document.querySelector('#cin'), had = ta.value; ta.value = '= 3+3'; document.querySelector('#csend').click(); await w(900);
+        const msgs = (await nyx.call('boot')).chats.nyx;
+        return JSON.stringify({ had, texts: msgs.map(m => m.text), shown: document.querySelectorAll('#msgs .msg').length });
+      })()`));
+      assert.strictEqual(r.had, '= 2+2'); assert.strictEqual(r.texts.length, 2); assert.strictEqual(r.texts[0], '= 3+3'); assert.ok(r.texts[1].includes('6'), r.texts[1]); assert.strictEqual(r.shown, 2);
+    });
     for (const lang of LANGS) {
       await evaluate(`nyx.call('settings:set', 'lang', '${lang}').then(() => 1)`).catch(() => {}); await sleep(3500);
       await t(`telas em ${lang}: nada cortado nem sobreposto`, async () => {
