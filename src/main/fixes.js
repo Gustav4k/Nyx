@@ -27,6 +27,12 @@ async function compressFolder(dir) {
   await win.run('compact', ['/c', '/s:' + path.resolve(dir), '/i', '/q', '/exe:xpress8k'], { timeout: 3600e3 });
   return Math.max(0, (await free(dir)) - before);
 }
+// desfaz a compressão (a pasta volta a ocupar o tamanho de antes)
+async function uncompressFolder(dir) {
+  if (!compressible(dir) || !fs.statSync(dir).isDirectory()) throw new Error('pasta inválida');
+  await win.run('compact', ['/u', '/s:' + path.resolve(dir), '/i', '/q', '/exe'], { timeout: 3600e3 });
+  return true;
+}
 // OneDrive "somente na nuvem": o Windows só solta o que já foi enviado; o que falta enviar fica no PC
 async function oneDriveFree(env = process.env) {
   const dir = env.OneDrive;
@@ -40,7 +46,7 @@ const restart = () => win.run('shutdown', ['/r', '/t', '60']);
 const cancelRestart = () => win.run('shutdown', ['/a']);
 
 // instala pelo winget (repositório oficial, que confere o arquivo) e só o que está na lista das dicas
-const INSTALLABLE = new Set([...tips.RAM, ...tips.DISK].map(x => x[3]).filter(a => a.startsWith('install:')).map(a => a.slice(8)));
+const INSTALLABLE = new Set([...tips.RAM, ...tips.DISK].map(x => x[3]).filter(a => a.startsWith('install:')).map(a => a.slice(8)).concat('Ollama.Ollama')); // Ollama: assistente de IA sem chave
 const WINGET = () => path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WindowsApps', 'winget.exe');
 function install(id) {
   if (!INSTALLABLE.has(id)) throw new Error('programa fora da lista');
@@ -48,4 +54,4 @@ function install(id) {
   return new Promise((res, rej) => execFile(WINGET(), ['install', '-e', '--id', id, '--source', 'winget', '--silent', '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity'],
     { windowsHide: true, timeout: 900e3, maxBuffer: 16 << 20 }, e => e ? rej(new Error('Não consegui instalar. Use o site oficial do programa.')) : res('ok')));
 }
-module.exports = { storageSense, compressible, compressFolder, oneDriveFree, restart, cancelRestart, install, INSTALLABLE };
+module.exports = { storageSense, compressible, compressFolder, uncompressFolder, oneDriveFree, restart, cancelRestart, install, INSTALLABLE };

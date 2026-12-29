@@ -5,6 +5,11 @@ const { spawn } = require('child_process');
 
 const REPO = 'Gustav4k/Nyx';
 const ASSET = /^Nyx-Setup-\d+\.\d+\.\d+\.exe$/;
+// Chave pública (PEM) do autor. Com ela preenchida, só instala release assinada (arquivo .sig), mesmo que a conta do GitHub
+// seja invadida. Vazia: vale só o SHA-256. Gerar e assinar: scripts/sign-release.js.
+const PUBLIC_KEY = '';
+const message = (version, sha256) => Buffer.from('nyx ' + version + ' ' + sha256); // a versão entra para não reaproveitar assinatura antiga
+const verifySig = (version, sha256, sig, key) => { try { return crypto.verify(null, message(version, sha256), key, Buffer.from(String(sig).trim(), 'base64')); } catch { return false; } };
 
 const parse = v => String(v).replace(/^v/, '').split(/[.-]/).map(n => parseInt(n, 10) || 0);
 function newer(a, b) { const x = parse(a), y = parse(b); for (let i = 0; i < 4; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; }
@@ -19,7 +24,7 @@ async function check() {
   const version = String(j.tag_name || '').replace(/^v/, '');
   latest = asset && newer(version, app.getVersion()) ? {
     version, notes: String(j.body || '').slice(0, 20000), date: j.published_at, name: String(j.name || 'v' + version).slice(0, 120),
-    size: asset.size, url: asset.browser_download_url, sha256: String(asset.digest || '').replace(/^sha256:/, ''),
+    size: asset.size, url: asset.browser_download_url, sigUrl: (j.assets || []).find(a => a.name === asset.name + '.sig')?.browser_download_url || '', sha256: String(asset.digest || '').replace(/^sha256:/, ''),
   } : null;
   return latest;
 }
@@ -44,6 +49,10 @@ function download(onProgress) {
     }
     await new Promise((res, rej) => out.end(err => err ? rej(err) : res()));
     if (hash.digest('hex') !== latest.sha256) { fs.rmSync(dest, { force: true }); throw new Error('O arquivo baixado não confere com o publicado. Nada foi instalado.'); }
+    if (PUBLIC_KEY) {
+      const s = latest.sigUrl && await net.fetch(latest.sigUrl);
+      if (!s?.ok || !verifySig(latest.version, latest.sha256, await s.text(), PUBLIC_KEY)) { fs.rmSync(dest, { force: true }); throw new Error('A assinatura desta versão não confere. Nada foi instalado.'); }
+    }
     return dest;
   })().finally(() => { downloading = null; });
 }
@@ -54,4 +63,4 @@ function install(file) {
   setTimeout(() => app.exit(0), 400);
 }
 
-module.exports = { check, download, install, newer, current: () => latest };
+module.exports = { check, download, install, newer, verifySig, message, current: () => latest };

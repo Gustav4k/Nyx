@@ -8,8 +8,8 @@ const ROOT = path.join(__dirname, '..'), PORT = +process.env.NYX_UIPORT || 9517,
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function evaluate(expression) { // roda na tela do painel e devolve o valor
-  const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-  const target = list.find(x => x.type === 'page' && x.url.includes('panel.html'));
+  let target; // trocar de idioma ou de mascote recarrega o painel: espera ele voltar
+  for (let i = 0; i < 20 && !target; i++) { if (i) await sleep(500); target = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()).find(x => x.type === 'page' && x.url.includes('panel.html')); }
   if (!target) throw new Error('painel não abriu');
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('sem conexão com o app')); });
@@ -52,9 +52,11 @@ const SWEEP = `(async () => {
   // primeiro uso (com a cidade) e o quadro da senha do backup
   const dialog = async (name, open) => { open(); await wait(900); const box = [...document.querySelectorAll('.modal')].at(-1); if (!box) { out[name] = ['não abriu']; return; } check(box, name); box._close(null); await wait(600); };
   await dialog('primeiro uso', () => onboarding());
+  await dialog('assistente de IA', () => aiWizard());
+  await dialog('o que vai para a IA', () => aiPreview());
   go('settings:data'); await wait(900);
   await dialog('senha do backup', () => document.querySelector('#view .opt button').closest('#view').querySelectorAll('.opt button')[0].click());
-  return JSON.stringify({ telas: all.length + 3, lang: S.lang, problemas: out });
+  return JSON.stringify({ telas: all.length + 5, lang: S.lang, problemas: out });
 })()`;
 
 (async () => {

@@ -47,6 +47,12 @@ function quietSettings() {
 // Tarefas do Nyx (criar PDF, PPTX, imagem…): estes programas rodam sem passar pelo classificador do modo auto, que somava segundos a cada passo
 const RUNNERS = ['python', 'py', 'pip', 'node', 'npm', 'npx', 'ffmpeg', 'ffprobe', 'magick'];
 const TASK_ALLOW = ['Read', 'Glob', 'Grep', 'TodoWrite', ...RUNNERS.flatMap(r => [`Bash(${r}:*)`, `PowerShell(${r}:*)`])];
+// Ferramentas de uma tarefa. Sem a permissão "rodar programas" os comandos são NEGADOS (vale até no modo auto, que aprovaria sozinho).
+const EXEC_TOOLS = 'Bash,PowerShell,Monitor,Agent,Task';
+function toolArgs(task) {
+  const allow = task.trusted && task.programs ? TASK_ALLOW : TASK_ALLOW.slice(0, 4);
+  return ['--allowedTools', allow.join(','), ...(task.programs ? [] : ['--disallowedTools', EXEC_TOOLS])];
+}
 function run({ prompt, cwd, mode, model, resume, system, fast, task, effort, dirs, image, onEvent }) {
   const exe = findClaude();
   if (!exe) throw new Error('Não achei o Claude Code neste PC. Instale com: irm https://claude.ai/install.ps1 | iex');
@@ -61,7 +67,7 @@ function run({ prompt, cwd, mode, model, resume, system, fast, task, effort, dir
   if (task) {
     args.push('--effort', effort || 'low', '--settings', quietSettings(), '--disable-slash-commands'); // sem skills: as receitas do Nyx já bastam e consultar skill custava minutos
     if (!task.mcp) args.push('--strict-mcp-config');
-    args.push('--allowedTools', (task.trusted ? TASK_ALLOW : TASK_ALLOW.slice(0, 4)).join(','));
+    args.push(...toolArgs(task));
   }
   if (effort && !fast && !task) args.push('--effort', effort);
   for (const d of dirs || []) if (fs.existsSync(d)) args.push('--add-dir', d); // pastas dos anexos: o Claude Code pode ler fora da pasta de trabalho
@@ -147,4 +153,4 @@ function version() {
   return new Promise(res => execFile(exe.cmd, [...exe.pre, '--version'], { env: cleanEnv(), windowsHide: true, timeout: 20000 }, (e, out) => res(e ? null : String(out).trim())));
 }
 
-module.exports = { run, mcpList, skillList, skillInfo, version, findClaude, cleanEnv };
+module.exports = { toolArgs, run, mcpList, skillList, skillInfo, version, findClaude, cleanEnv };

@@ -195,8 +195,8 @@ function notify(title, body, route) {
 // ---------- conversa (Nyx e Claude Code) ----------
 const running = {};
 const ACTIONS = 'scan_quick, scan_full, space, clean, perf, security, panel, update, music_toggle, music_next, connectors';
-function snapshot() {
-  if (!S().perms.aiSeesSystem) return '(o usuário não liberou dados do sistema)';
+function snapshot(preview) {
+  if (!preview && !S().perms.aiSeesSystem) return '(o usuário não liberou dados do sistema)';
   const st = live.stats || {}, gb = b => (b / 1073741824).toFixed(1) + ' GB';
   const lines = [
     `Agora: ${new Date().toLocaleString('pt-BR')}. Windows: ${os.release()}. CPU ${st.cpu ?? '?'}%, RAM ${st.ram ?? '?'}% de ${gb(os.totalmem())}, ligado há ${Math.floor((st.uptime || 0) / 3600)} h.`,
@@ -258,6 +258,10 @@ function readKit() {
 }
 function taskSystem() {
   const k = kit || {};
+  if (!S().perms.runPrograms) return `Você é o Nyx, o agente pessoal no PC Windows do usuário, fazendo uma tarefa. Fale em ${LANG_NAME[S().lang] || LANG_NAME.pt}.
+Você NÃO pode rodar programas nem comandos. Crie arquivos de texto (md, txt, csv, html, svg) com a ferramenta Write, na pasta atual (${OUT()}), com um nome novo e claro. Você lê PDF e imagens com a ferramenta Read.
+Se o pedido precisar rodar um programa (Word, Excel, gráfico, vídeo, converter arquivos), não tente: diga em uma frase que é preciso ligar “Rodar programas em tarefas” em Ajustes → Permissões.
+Nunca apague nem mude arquivos do usuário fora da pasta de saída.`;
   return `Você é o Nyx, o agente pessoal no PC Windows do usuário, fazendo uma tarefa com ferramentas. Hoje é ${new Date().toLocaleDateString('pt-BR')}. Fale em ${LANG_NAME[S().lang] || LANG_NAME.pt}.
 Salve o resultado na pasta atual (${OUT()}) com um nome novo e claro (nunca sobrescreva nem reaproveite arquivos que já estão lá), a não ser que o usuário peça outro lugar. Scripts auxiliares vão em ${SCRATCH()}, não na pasta atual.
 SEJA RÁPIDO: escreva um único script e rode uma vez. Não teste se programas ou bibliotecas existem, não abra nem confira o arquivo depois (o Nyx já mostra o resultado ao usuário), não faça versões extras.
@@ -467,19 +471,20 @@ async function chatSend({ chat, text, via, files, replace }, screenPng) { // scr
     const job = cc.run({
       prompt, mode: c.permissionMode, model: reply.model, effort, fast: chat === 'nyx' && !task, ...(screenPng && { image: screenPng }),
       cwd: chat === 'claude' ? c.cwd : task ? OUT() : os.homedir(),
-      task: task && { mcp: NEEDS_MCP.test(text), trusted: !files.length && !FROM_OUTSIDE.test(text) },
+      task: task && { mcp: NEEDS_MCP.test(text), trusted: !files.length && !FROM_OUTSIDE.test(text), programs: S().perms.runPrograms },
       dirs: [...new Set(files.map(f => path.dirname(f.path)).concat(task ? [SCRATCH()] : []))],
       resume: c.keepSession && !fastChat ? sessions[sk] || '' : '',
       system: chat === 'claude' ? CC_SYSTEM() : task ? taskSystem() : nyxSystem() + (screenPng ? SCREEN_RULES : ''),
       onEvent: ev => {
         if (ev.type === 'init') { sessions[sk] = ev.session; if (ev.skills.length) saveSkills(ev.skills, ev.plugins); store.save(); if (ev.mcp.length) { store.get().connectors = { list: ev.mcp, at: Date.now(), from: 'sessão' }; send('connectors', store.get().connectors); } }
         else if (ev.type === 'delta') { reply.text += ev.text; send('chat', { chat, type: 'delta', id, text: ev.text, via }); }
-        else if (ev.type === 'tool') { if (ev.name === 'Write' && ev.detail) written.push(ev.detail); reply.tools.push(ev.name + (ev.detail ? ' · ' + ev.detail : '')); const label = L(friendly(ev.name, ev.detail, text)); send('chat', { chat, type: 'tool', id, label, via }); agent('working', label, { chat }); } // só a frase amigável sai daqui; o comando cru fica guardado, não aparece
+        else if (ev.type === 'tool') { if (ev.name === 'Write' && ev.detail) written.push(ev.detail); if (/^(Bash|PowerShell|Write|Edit)$/.test(ev.name) && (S().perms.runPrograms || !/^(Bash|PowerShell)$/.test(ev.name))) logAction('Tarefa da IA', ev.name + ': ' + (ev.detail || '')); reply.tools.push(ev.name + (ev.detail ? ' · ' + ev.detail : '')); const label = L(friendly(ev.name, ev.detail, text)); send('chat', { chat, type: 'tool', id, label, via }); agent('working', label, { chat }); } // só a frase amigável sai daqui; o comando cru fica guardado, não aparece
         else if (ev.type === 'done') {
           if (ev.session) { sessions[sk] = ev.session; store.save(); }
           if (!reply.text.trim() || ev.error) reply.text = ev.text || reply.text;
           const made = task ? newFiles(since, written, /\b(scripts?|codigo|code|programa|python|javascript)\b/.test(text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))) : written.map(fileInfo).filter(Boolean).slice(0, 12);
           made.forEach(f => lastFiles.add(f.path));
+          if (task && !S().perms.runPrograms && [...reply.tools, ...(ev.denials || [])].some(x => /^(Bash|PowerShell)/.test(x))) reply.text += '\n\n' + L('Para isso preciso rodar programas. Se quiser liberar, ligue “Rodar programas em tarefas” em Ajustes → Permissões.');
           if (ev.error) { logError('Claude Code', reply.text); reply.text += '\n\n[[acao:errors]]'; }
           done({ cost: ev.cost, error: ev.error, denials: ev.denials, ...(made.length && { files: made }) });
           if (task && !panel?.isFocused()) notify('Nyx terminou a tarefa', reply.text.slice(0, 120), 'chat');
@@ -594,6 +599,25 @@ async function diagnose() {
     const w = await checkCcProxy(); if (w) throw new Error(w);
   });
   return out;
+}
+// "a chave funciona?": uma pergunta mínima ao serviço (listar modelos não basta, há listas públicas)
+async function testBrain(id) {
+  const p = ai.PROVIDERS[id]; if (!p) throw new Error('provedor inválido');
+  if (id === 'claude-code') { if (!cc.findClaude()) throw new Error('Não achei o Claude Code neste PC.'); const w = await checkCcProxy(); if (w) throw new Error(w); return true; }
+  try { await ai.chat({ provider: id, system: 'Responda só: ok', messages: [{ role: 'user', content: 'ok' }], onDelta: () => {}, signal: AbortSignal.timeout(30000) }); }
+  catch (e) { throw new Error(p.name + ': ' + problems.redact(e.message)); }
+  return true;
+}
+async function ollamaPull() {
+  const r = await net2.fetch('http://127.0.0.1:11434/api/pull', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: 'llama3.2', stream: false }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error('Ollama: ' + (j.error || r.status));
+  return true;
+}
+// nada grande é baixado sem você ver o tamanho e aceitar
+async function askDownload(what, size) {
+  const r = await dialog.showMessageBox({ type: 'question', title: 'Nyx', message: L(what) + ' (' + size + ')', detail: L('É baixado uma vez e fica no seu PC.'), buttons: [L('Baixar'), L('Cancelar')], defaultId: 0, cancelId: 1, noLink: true });
+  if (r.response !== 0) throw new Error('Cancelado: nada foi baixado.');
 }
 function claudeLogin() { // abre um terminal com o login oficial do Claude Code
   const exe = cc.findClaude(); if (!exe) throw new Error('Não achei o Claude Code neste PC.');
@@ -936,6 +960,12 @@ const API = {
   'perf:kill': (e, ids, name) => { if (!S().perms.killProcess) throw new Error('Encerrar programas está desligado em Permissões.'); return sys.killProcs(ids, name); },
   'perf:startup': (e, key, on) => { if (!S().perms.startupEdit) throw new Error('Mexer na inicialização está desligado em Permissões.'); return sys.setStartup(key, on); },
   'perf:plan': (e, id) => sys.setPlan(id),
+  'actions:list': () => store.get().actions,
+  'actions:clear': () => { store.get().actions = []; store.save(); return []; },
+  'actions:undo': (e, id) => undoAction(String(id)),
+  'ai:preview': () => ({ provider: ai.PROVIDERS[S().ai.provider]?.name || S().ai.provider, on: S().perms.aiSeesSystem, text: snapshot(true) }),
+  'ai:test': (e, id) => testBrain(String(id)),
+  'ollama:pull': () => ollamaPull(),
   'errors:list': () => store.get().errors,
   'errors:clear': () => { store.get().errors = []; store.save(); return []; },
   'errors:diagnose': () => diagnose(),
@@ -1096,13 +1126,13 @@ const API = {
   'update:check': () => checkUpdates(true),
   'update:later': () => { if (live.update) store.setSetting('updates.dismissed', live.update.version); return true; },
   'update:install': async () => { const file = await updater.download(p => send('updateProgress', p)); send('updateProgress', 1); updater.install(file); return true; },
-  'voice:model': async e => { const r = await voice.files(S().voice.model, p => send('voiceProgress', p)); return { ...r, wasm: voice.wasm() }; },
+  'voice:model': async e => { if (!voice.have(S().voice.model)) await askDownload('Baixar o reconhecimento de voz', S().voice.model === 'whisper-small' ? '~250 MB' : '~75 MB'); const r = await voice.files(S().voice.model, p => send('voiceProgress', p)); return { ...r, wasm: voice.wasm() }; },
   'cut:model': () => ({ wasm: voice.wasm(), model: require('./cutmodel').model() }), // recorte por IA: o mesmo runtime da voz + o modelo do recorte
   'voice:have': () => voice.have(S().voice.model),
   'tts:say': async (e, text, slow) => { // baixa a voz na 1ª vez (avisando o progresso) e devolve o áudio
     const v = tts.pick(S().voice.ttsVoice, S().lang);
     if (!v) throw new Error('sem voz neste idioma');
-    if (!tts.have(v)) await tts.install(v, p => send('ttsProgress', p));
+    if (!tts.have(v)) { await askDownload('Baixar a voz do Nyx', '~85 MB'); await tts.install(v, p => send('ttsProgress', p)); }
     const k = Math.min(1.6, Math.max(1, +slow || 1)); // Hana sem voz feminina do Windows: fala mais devagar para tocar mais rápido (mais aguda) sem acelerar
     return tts.say(String(text || '').slice(0, 2000), v, S().voice.ttsRate / k);
   },
@@ -1116,11 +1146,49 @@ const API = {
   quit: () => { quitting = true; app.quit(); },
 };
 
+// ---------- histórico de ações ----------
+function logAction(what, detail, undo) {
+  const d = store.get();
+  d.actions.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), at: Date.now(), what, detail: problems.redact(detail), ...(undo && { undo }) });
+  d.actions.length = Math.min(d.actions.length, 200);
+  store.save(); send('actions', d.actions);
+}
+const ACTION_LOG = {
+  'perf:kill': ([, name], n) => n && ['Encerrou um programa', name],
+  'perf:startup': ([, on], r) => r?.ok && [on ? 'Ligou na inicialização' : 'Desligou da inicialização', r.name, { type: 'startup', sub: r.sub, name: r.name, on: !on }],
+  'perf:plan': ([id]) => ['Mudou o plano de energia', id],
+  'startup:desktopSet': ([file, on]) => [on ? 'Ligou na inicialização' : 'Desligou da inicialização', path.basename(file), { type: 'desktop', file, on: !on }],
+  'junk:clean': ([ids]) => ['Limpou o lixo', (ids || []).join(', ')],
+  'file:trash': ([p]) => ['Mandou para a Lixeira', p],
+  'sec:disinfect': ([paths]) => ['Tratou ameaças', (paths || []).join(', ')],
+  'fix:install': ([id], r) => r === 'ok' && ['Instalou um programa', id],
+  'fix:restart': () => ['Mandou reiniciar o PC', ''],
+  'fix:storagesense': () => ['Ligou a limpeza automática do Windows', ''],
+  'fix:onedrive': () => ['Deixou o OneDrive só na nuvem', ''],
+  'fix:compress': ([dir]) => ['Comprimiu uma pasta', dir, { type: 'compress', dir }],
+  'mascot:remove': ([id]) => ['Apagou uma imagem do mascote', id],
+  'chat:wipe': () => ['Apagou as conversas', ''],
+  'backup:import': (_, r) => r && ['Restaurou um backup', ''],
+};
+async function undoAction(id) {
+  const a = store.get().actions.find(x => x.id === id), u = a?.undo;
+  if (!u) throw new Error('Esta ação não dá para desfazer.');
+  if (u.type === 'startup') { if (!S().perms.startupEdit) throw new Error('Mexer na inicialização está desligado em Permissões.'); await sys.approve(u.sub, u.name, u.on); }
+  else if (u.type === 'desktop') { if (!S().perms.startupEdit) throw new Error('Mexer na inicialização está desligado em Permissões.'); await sys.setDesktopStartup(DESKTOPS(), u.file, u.on); }
+  else if (u.type === 'compress') { cleanupAllowed(); await require('./fixes').uncompressFolder(u.dir); }
+  delete a.undo; store.save(); logAction('Desfez uma ação', a.what + (a.detail ? ': ' + a.detail : ''));
+  return true;
+}
+
 const trusted = e => trustedUrl(e.senderFrame?.url || '', UI);
 ipcMain.handle('nyx', async (e, ch, ...args) => {
   if (!trusted(e)) throw new Error('origem não permitida');
-  const fn = API[ch]; if (!fn) throw new Error('canal desconhecido: ' + ch);
-  try { return await fn(e, ...args); }
+  const fn = Object.hasOwn(API, ch) ? API[ch] : null; if (!fn) throw new Error('canal desconhecido: ' + ch);
+  try {
+    const result = await fn(e, ...args);
+    const entry = Object.hasOwn(ACTION_LOG, ch) && ACTION_LOG[ch](args, result); if (entry) logAction(...entry);
+    return result;
+  }
   catch (err) { const g = String(ch).split(':')[0]; if (g !== 'errors') logError(WHERE[g] || 'Nyx', err.message); throw err; }
 });
 

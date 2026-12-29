@@ -197,9 +197,10 @@ async function setStartup(key, on) {
   const s = lastStart.find(x => x.key === key);
   if (!s) throw new Error('item não encontrado; atualize a lista');
   if (s.root === 'HKLM') return { admin: true }; // precisa de administrador: a tela oferece abrir o Gerenciador de Tarefas
-  await approve(s.sub === 'StartupFolder' ? 'StartupFolder' : 'Run', s.name, on);
+  const sub = s.sub === 'StartupFolder' ? 'StartupFolder' : 'Run';
+  await approve(sub, s.name, on);
   s.on = !!on;
-  return { ok: true };
+  return { ok: true, name: s.name, sub };
 }
 
 const setPlan = id => {
@@ -341,4 +342,4 @@ function score({ st, drv, sec, tips }) {
   return Math.max(5, Math.min(100, Math.round(s)));
 }
 
-module.exports = { threatTimes, stats, drives, work, cancelWork, workBusy, junkScan, junkClean, perfReport, killProcs, setStartup, desktopApps, setDesktopStartup, setPlan, securityReport, virusScan, cancelScan, disinfect, avEngine, insights, score, PLANS };
+module.exports = { threatTimes, stats, drives, work, cancelWork, workBusy, junkScan, junkClean, perfReport, killProcs, approve, setStartup, desktopApps, setDesktopStartup, setPlan, securityReport, virusScan, cancelScan, disinfect, avEngine, insights, score, PLANS };

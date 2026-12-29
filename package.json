@@ -1,13 +1,13 @@
 {
   "name": "nyx",
-  "version": "1.5.2",
+  "version": "1.6.0",
   "description": "Nyx — agente pessoal para o seu PC: ilha dinâmica, mascote, Claude Code e cuidado do sistema",
   "license": "MIT",
   "author": "Gustav4k",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node scripts/selftest.js",
+    "test": "node scripts/selftest.js && node scripts/ipctest.js",
     "test:ui": "node scripts/uitest.js",
     "dist": "electron-builder --win nsis"
   },

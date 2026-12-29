@@ -1,0 +1,31 @@
+name: CI
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: node node_modules/electron/install.js
+      - run: npm test
+      # as telas abrem o app de verdade; num servidor sem vídeo isso pode falhar sem ser defeito do código
+      - name: Telas (6 idiomas)
+        run: npm run test:ui
+        continue-on-error: true
+      - name: Instalador
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: npm run dist -- --publish never
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: instalador
+          path: dist/Nyx-Setup-*.exe
