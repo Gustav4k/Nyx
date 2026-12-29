@@ -14,7 +14,7 @@ async function evaluate(expression) { // roda na tela do painel e devolve o valo
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('sem conexão com o app')); });
   return new Promise((res, rej) => {
-    const timer = setTimeout(() => { ws.close(); rej(new Error('a tela não respondeu')); }, 120000);
+    const timer = setTimeout(() => { ws.close(); rej(new Error('a tela não respondeu')); }, 300000);
     ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id !== 1) return; clearTimeout(timer); ws.close(); m.result?.exceptionDetails ? rej(new Error(JSON.stringify(m.result.exceptionDetails).slice(0, 600))) : res(m.result?.result?.value); };
     ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
   });
@@ -43,6 +43,7 @@ const SWEEP = `(async () => {
     if (root.scrollWidth > root.clientWidth + 2) probs.push('rolagem lateral');
     if (probs.length) out[name] = [...new Set(probs)].slice(0, 6);
   };
+  ST.user = 'nomedeusuariobemcomprido'; // nome longo não pode vazar da saudação
   go('settings'); await wait(700);
   const all = ['home', 'chat', 'security', 'space', 'perf', 'tools', 'connectors', ...SECTIONS.map(s => 'settings:' + s[0])];
   for (const r of all) { go(r); await wait(800); document.querySelectorAll('#view details').forEach(d => { d.open = true; }); await wait(100); check(document.getElementById('view'), r); }
@@ -61,7 +62,7 @@ const SWEEP = `(async () => {
 
 (async () => {
   const electron = require(path.join(ROOT, 'node_modules', 'electron'));
-  const app = spawn(electron, [ROOT, '--mute-audio', `--remote-debugging-port=${PORT}`], { env: { ...process.env, NYX_PROFILE: profile }, stdio: 'ignore' });
+  const app = spawn(electron, [ROOT, '--mute-audio', `--remote-debugging-port=${PORT}`], { env: { ...process.env, NYX_PROFILE: profile, NYX_SMALL: '1' }, stdio: 'ignore' });
   let failed = 0;
   const t = async (name, fn) => { try { await fn(); console.log('ok -', name); } catch (e) { failed++; console.log('FALHOU -', name, '\n  ', e.message); } };
   try {

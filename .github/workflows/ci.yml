@@ -17,10 +17,10 @@ jobs:
       - run: npm ci
       - run: node node_modules/electron/install.js
       - run: npm test
-      # as telas abrem o app de verdade; num servidor sem vídeo isso pode falhar sem ser defeito do código
+      # as telas abrem o app de verdade, um idioma por vez (todos no mesmo processo às vezes trava)
       - name: Telas (6 idiomas)
-        run: npm run test:ui
-        continue-on-error: true
+        shell: bash
+        run: for l in pt en es fr de it; do node scripts/uitest.js $l || exit 1; done
       - name: Instalador
         if: startsWith(github.ref, 'refs/tags/v')
         run: npm run dist -- --publish never

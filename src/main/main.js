@@ -36,7 +36,7 @@ function createPanel(show) {
   if (panel && !panel.isDestroyed()) { if (show) { panel.show(); panel.focus(); } return panel; }
   const glass = S().theme.glass;
   panel = new BrowserWindow({
-    width: 1240, height: 800, minWidth: 980, minHeight: 640, show: false, frame: false, icon: ICO, title: 'Nyx',
+    width: 1240, height: 800, minWidth: 980, minHeight: 640, ...(process.env.NYX_PROFILE && process.env.NYX_SMALL && { width: 980, height: 640 }), // teste das telas: a menor janela show: false, frame: false, icon: ICO, title: 'Nyx',
     backgroundColor: glass ? '#00000000' : '#070b16', backgroundMaterial: glass ? 'acrylic' : 'none',
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#dfe8ff', height: 44 },
     webPreferences: secure,
