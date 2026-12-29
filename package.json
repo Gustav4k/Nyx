@@ -2,7 +2,7 @@
   "name": "nyx",
   "version": "1.6.1",
   "description": "Nyx — agente pessoal para o seu PC: ilha dinâmica, mascote, Claude Code e cuidado do sistema",
-  "license": "MIT",
+  "license": "UNLICENSED",
   "author": "Gustav4k",
   "main": "src/main/main.js",
   "scripts": {

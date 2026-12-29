@@ -3,7 +3,6 @@
 [![CI](https://github.com/Gustav4k/Nyx/actions/workflows/ci.yml/badge.svg)](https://github.com/Gustav4k/Nyx/actions/workflows/ci.yml)
 [![Versão](https://img.shields.io/github/v/release/Gustav4k/Nyx?label=vers%C3%A3o)](https://github.com/Gustav4k/Nyx/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Gustav4k/Nyx/total)](https://github.com/Gustav4k/Nyx/releases)
-[![Licença](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)](#licença)
 
 Agente pessoal para Windows: ilha dinâmica no topo da tela, mascote 3D, chat com voz e cuidado do PC.
 
@@ -73,4 +72,4 @@ Testes: `npm test` (lógica e IPC) e `npm run test:ui` (abre o app num perfil te
 
 ## Licença
 
-MIT. O modelo de recorte `assets/u2netp.onnx` é o U²-Net, sob Apache 2.0 (ver `assets/u2netp-LICENSE.txt`).
+Todos os direitos reservados. Mudanças por versão no [CHANGELOG](CHANGELOG.md); para avisar de uma falha, veja o [SECURITY](SECURITY.md). O modelo de recorte `assets/u2netp.onnx` é o U²-Net, sob Apache 2.0 (ver `assets/u2netp-LICENSE.txt`).

@@ -2,9 +2,12 @@
 // confere o recorte (cores e IA) e procura texto cortado ou sobreposto em todas as telas, nos 6 idiomas.
 'use strict';
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
-// idiomas pelos argumentos (padrão: os 6); NYX_UIPORT permite rodar duas metades ao mesmo tempo
+// idiomas pelos argumentos (padrão: os 6). A porta é uma livre a cada rodada: com porta fixa, o app da rodada anterior (ainda
+// saindo) respondia no lugar do novo e o teste falhava à toa.
 const LANGS = process.argv.length > 2 ? process.argv.slice(2) : ['pt', 'en', 'es', 'fr', 'de', 'it'];
-const ROOT = path.join(__dirname, '..'), PORT = +process.env.NYX_UIPORT || 9517, profile = fs.mkdtempSync(path.join(os.tmpdir(), 'nyx-ui-'));
+const ROOT = path.join(__dirname, '..'), ASKED = +process.env.NYX_UIPORT || 0, profile = fs.mkdtempSync(path.join(os.tmpdir(), 'nyx-ui-'));
+let PORT = ASKED;
+const freePort = () => new Promise(res => { const srv = require('net').createServer(); srv.listen(0, '127.0.0.1', () => { const { port } = srv.address(); srv.close(() => res(port)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function evaluate(expression) { // roda na tela do painel e devolve o valor
@@ -14,7 +17,7 @@ async function evaluate(expression) { // roda na tela do painel e devolve o valo
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('sem conexão com o app')); });
   return new Promise((res, rej) => {
-    const timer = setTimeout(() => { ws.close(); rej(new Error('a tela não respondeu')); }, 300000);
+    const timer = setTimeout(() => { ws.close(); rej(new Error('a tela não respondeu')); }, 150000);
     ws.onmessage = e => { const m = JSON.parse(e.data); if (m.id !== 1) return; clearTimeout(timer); ws.close(); m.result?.exceptionDetails ? rej(new Error(JSON.stringify(m.result.exceptionDetails).slice(0, 600))) : res(m.result?.result?.value); };
     ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
   });
@@ -46,12 +49,13 @@ const SWEEP = `(async () => {
   ST.user = 'nomedeusuariobemcomprido'; // nome longo não pode vazar da saudação
   go('settings'); await wait(700);
   const all = ['home', 'chat', 'security', 'space', 'perf', 'tools', 'connectors', ...SECTIONS.map(s => 'settings:' + s[0])];
-  for (const r of all) { go(r); await wait(800); document.querySelectorAll('#view details').forEach(d => { d.open = true; }); await wait(100); check(document.getElementById('view'), r); }
+  for (const r of all) { window.__at = r; go(r); await wait(800); document.querySelectorAll('#view details').forEach(d => { d.open = true; }); await wait(100); check(document.getElementById('view'), r); }
   // editor de recorte aberto
+  window.__at = 'editor';
   const id = (await nyx.call('mascot:list'))[0].id; cutEditor(id); for (let i = 0; i < 80 && !document.querySelector('.ce'); i++) await wait(250);
   const m = document.querySelector('.ce')?.closest('.modal'); if (!m) out.editor = ['não abriu']; else { await wait(600); check(m, 'editor'); [...m.querySelectorAll('.foot button')][0].click(); }
   // primeiro uso (com a cidade) e o quadro da senha do backup
-  const dialog = async (name, open) => { open(); await wait(900); const box = [...document.querySelectorAll('.modal')].at(-1); if (!box) { out[name] = ['não abriu']; return; } check(box, name); box._close(null); await wait(600); };
+  const dialog = async (name, open) => { window.__at = name; open(); await wait(900); const box = [...document.querySelectorAll('.modal')].at(-1); if (!box) { out[name] = ['não abriu']; return; } check(box, name); box._close(null); await wait(600); };
   await dialog('primeiro uso', () => onboarding());
   await dialog('assistente de IA', () => aiWizard());
   await dialog('o que vai para a IA', () => aiPreview());
@@ -61,8 +65,13 @@ const SWEEP = `(async () => {
 })()`;
 
 (async () => {
+  PORT ||= await freePort();
   const electron = require(path.join(ROOT, 'node_modules', 'electron'));
-  const app = spawn(electron, [ROOT, '--mute-audio', `--remote-debugging-port=${PORT}`], { env: { ...process.env, NYX_PROFILE: profile, NYX_SMALL: '1' }, stdio: 'ignore' });
+  // janela coberta por outra não pode ser suspensa no meio da varredura
+  const app = spawn(electron, [ROOT, '--disable-features=CalculateNativeWinOcclusion', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--mute-audio', '--enable-logging', `--remote-debugging-port=${PORT}`], { env: { ...process.env, NYX_PROFILE: profile, NYX_SMALL: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  // o que o app escreveu (quedas de janela, erros): mostrado só quando algo falha
+  let log = ''; for (const s of [app.stdout, app.stderr]) s.on('data', d => { log = (log + d).slice(-6000); });
+  app.on('exit', code => { log += '\n[o app fechou com código ' + code + ']'; });
   let failed = 0;
   const t = async (name, fn) => { try { await fn(); console.log('ok -', name); } catch (e) { failed++; console.log('FALHOU -', name, '\n  ', e.message); } };
   try {
@@ -94,7 +103,7 @@ const SWEEP = `(async () => {
     for (const lang of LANGS) {
       await evaluate(`nyx.call('settings:set', 'lang', '${lang}').then(() => 1)`).catch(() => {}); await sleep(3500);
       await t(`telas em ${lang}: nada cortado nem sobreposto`, async () => {
-        const r = JSON.parse(await evaluate(SWEEP));
+        const r = JSON.parse(await evaluate(SWEEP).catch(async e => { throw new Error(e.message + ' (parou em: ' + await evaluate('window.__at') + ')'); }));
         assert.strictEqual(r.lang, lang, 'a tela não trocou de idioma');
         assert.deepStrictEqual(r.problemas, {}, JSON.stringify(r.problemas, null, 1));
         console.log('   ', r.telas, 'telas');
@@ -102,9 +111,12 @@ const SWEEP = `(async () => {
     }
   } catch (e) { failed++; console.log('FALHOU -', e.message); }
   finally {
-    app.kill(); await sleep(1500);
+    // encerra o app e os processos filhos (as janelas), senão eles seguem vivos depois do teste
+    try { require('child_process').execFileSync('taskkill', ['/PID', String(app.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { app.kill(); }
+    await sleep(1500);
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
   }
+  if (failed) console.log('--- registro do app ---\n' + log.split('\n').filter(l => !/deprecat/i.test(l)).slice(-25).join('\n'));
   console.log(failed ? `\n${failed} teste(s) de tela falharam.` : '\nTelas ok.');
   process.exit(failed ? 1 : 0);
 })();

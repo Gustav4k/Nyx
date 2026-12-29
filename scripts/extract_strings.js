@@ -3,7 +3,7 @@
 // Textos montados com ${…} aparecem com {} no lugar de cada valor: é assim que entram no dicionário.
 const fs = require('fs'), path = require('path');
 const ui = f => path.join(__dirname, '..', 'src', 'ui', f), mainF = f => path.join(__dirname, '..', 'src', 'main', f);
-const files = ['panel-core.js', 'view-home.js', 'view-chat.js', 'view-security.js', 'view-space.js', 'view-perf.js', 'view-connectors.js', 'view-settings.js', 'panel.js', 'history.js', 'wizard.js', 'island.js', 'mascot.js', 'common.js', 'voice.js', 'tools.js', 'shot.js', 'tips.js', 'errors.js'].map(ui).concat(['system.js', 'ai.js', 'sense.js', 'weather.js', 'main.js'].map(mainF));
+const files = ['panel-core.js', 'view-home.js', 'view-chat.js', 'view-security.js', 'view-space.js', 'view-perf.js', 'view-connectors.js', 'view-settings.js', 'settings-mascot.js', 'settings-ai.js', 'panel.js', 'history.js', 'wizard.js', 'island.js', 'mascot.js', 'common.js', 'voice.js', 'tools.js', 'shot.js', 'tips.js', 'errors.js'].map(ui).concat(['system.js', 'ai.js', 'sense.js', 'weather.js', 'main.js', 'main-extras.js', 'main-checks.js', 'main-chat.js', 'main-screen.js', 'main-api.js'].map(mainF));
 const htmls = ['panel.html', 'island.html', 'mascot.html', 'shot.html'].map(ui);
 const out = new Set();
 const PT = /[a-zà-ú]{3,}/i, ACC = /[áàâãéêíóôõúç]|\b(você|para|não|com|seu|sua|uma|está|mais|abrir|ver|nada|tudo|agora|novo|nova)\b/i;
